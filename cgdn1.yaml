@@ -1127,7 +1127,7 @@ display:
           // Notifications and the boot screen have already taken priority above.
           // The layout never moves, and the LED follows CO2 rather than a hidden page.
           id(led_shown) = cgdn1_led::SENSOR_CO2;
-          const auto clock = id(ha_time).now();
+          const auto clock = id(wall_clock).now();
           const auto values = id(display_sources).choose(now, clock.is_valid() ? clock.timestamp : 0,
                                                          id(co2).state, id(temp_comp).state);
           draw_summary(values.co2, values.temperature,
