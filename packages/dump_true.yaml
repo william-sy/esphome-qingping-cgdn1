@@ -1,4 +1,8 @@
 # One-shot raw read of the inactive OTA slot (the stock firmware, until the first ESPHome OTA
-# overwrites it):  nc <device-ip> 8266 > stock_slot.bin   (about 1.9 MB, takes a minute)
-# Remove again afterwards: it is unauthenticated, though it never serves the running slot.
+# overwrites it). Needs `dump_token` in secrets.yaml (16-64 chars). Read it with:
+#   (echo "<dump_token>"; sleep 60) | nc <device-ip> 8266 > stock_slot.bin   (~1.9 MB)
+# The listener closes after one complete dump. Refused if the slot holds a firmware with the
+# same project name as the running one (e.g. an older ESPHome build with the same credentials).
+# Rebuild without `-s dump true` afterwards.
 cgdn1_dump:
+  token: !secret dump_token

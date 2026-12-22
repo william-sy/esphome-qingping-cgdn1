@@ -1,6 +1,8 @@
 #pragma once
 // Streams the inactive OTA partition (the stock firmware before the first ESPHome-over-ESPHome
-// OTA) to whoever connects to the TCP port, then closes. Read-only; the running slot is refused.
+// OTA) once, to the first client that sends the shared token, then shuts the listener down.
+// Fail closed: refused unless the slot's app descriptor is readable and differs from the running
+// image's project name (a previous ESPHome build there would carry the same credentials).
 #include "esphome/core/component.h"
 #include "esphome/core/log.h"
 
@@ -9,12 +11,14 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lwip/sockets.h>
+#include <cstring>
 
 namespace esphome::cgdn1_dump {
 
 class Cgdn1Dump : public Component {
  public:
   void set_port(uint16_t port) { port_ = port; }
+  void set_token(const std::string &token) { token_ = token; }
   float get_setup_priority() const override { return setup_priority::LATE; }
   void setup() override {
     xTaskCreate(&Cgdn1Dump::task_, "cgdn1_dump", 4096, this, 1, nullptr);
@@ -41,14 +45,18 @@ class Cgdn1Dump : public Component {
     for (;;) {
       int c = lwip_accept(srv, nullptr, nullptr);
       if (c < 0) continue;
+      if (!self->authorised_(c)) { lwip_close(c); continue; }
       const esp_partition_t *part = esp_ota_get_next_update_partition(nullptr);  // never the running one
-      if (part == nullptr || part == esp_ota_get_running_partition()) {
-        ESP_LOGE("cgdn1_dump", "no inactive OTA partition");
+      esp_app_desc_t desc{}, mine{};
+      if (part == nullptr || part == esp_ota_get_running_partition() ||
+          esp_ota_get_partition_description(part, &desc) != ESP_OK ||
+          esp_ota_get_partition_description(esp_ota_get_running_partition(), &mine) != ESP_OK ||
+          std::strncmp(desc.project_name, mine.project_name, sizeof(desc.project_name)) == 0) {
+        ESP_LOGE("cgdn1_dump", "inactive slot unreadable or not a different firmware, refusing");
         lwip_close(c);
         continue;
       }
-      ESP_LOGI("cgdn1_dump", "sending %s (0x%x, %u bytes)", part->label, (unsigned) part->address,
-               (unsigned) part->size);
+      ESP_LOGI("cgdn1_dump", "inactive slot holds \"%.32s\" %.32s", desc.project_name, desc.version);
       static uint8_t buf[2048];
       bool ok = true;
       for (uint32_t off = 0; off < part->size && ok; off += sizeof(buf)) {
@@ -63,8 +71,28 @@ class Cgdn1Dump : public Component {
       }
       ESP_LOGI("cgdn1_dump", "dump %s", ok ? "complete" : "aborted");
       lwip_close(c);
+      if (ok) break;  // one-shot: stop listening after a complete dump
     }
+    lwip_close(srv);
+    ESP_LOGI("cgdn1_dump", "done, listener closed (reboot to dump again)");
+    vTaskDelete(nullptr);
   }
+  // First line from the client must equal the token (constant-time compare, 5 s to send it).
+  bool authorised_(int c) {
+    timeval tv{5, 0};
+    lwip_setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    char line[65] = {};
+    size_t n = 0;
+    while (n < sizeof(line) - 1) {
+      char ch;
+      if (lwip_recv(c, &ch, 1, 0) != 1 || ch == '\n') break;
+      if (ch != '\r') line[n++] = ch;
+    }
+    unsigned diff = unsigned(n ^ token_.size());
+    for (size_t i = 0; i < token_.size() && i < sizeof(line) - 1; i++) diff |= unsigned(line[i] ^ token_[i]);
+    return diff == 0 && !token_.empty();
+  }
+  std::string token_;
   uint16_t port_{8266};
 };
 
