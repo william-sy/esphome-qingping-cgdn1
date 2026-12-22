@@ -16,11 +16,17 @@ DEPENDENCIES = ["esp32", "network"]
 ns = cg.esphome_ns.namespace("cgdn1_dump")
 Cgdn1Dump = ns.class_("Cgdn1Dump", cg.Component)
 
+def _real_token(value):
+    if value.startswith("change-me"):
+        raise cv.Invalid("dump_token is still the placeholder from secrets.yaml.example: set your own")
+    return value
+
+
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(Cgdn1Dump),
         cv.Optional(CONF_PORT, default=8266): cv.port,
-        cv.Required(CONF_TOKEN): cv.All(cv.string_strict, cv.Length(min=16, max=64)),
+        cv.Required(CONF_TOKEN): cv.All(cv.string_strict, cv.Length(min=16, max=64), _real_token),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 

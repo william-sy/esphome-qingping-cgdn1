@@ -51,7 +51,8 @@ class Cgdn1Dump : public Component {
       if (part == nullptr || part == esp_ota_get_running_partition() ||
           esp_ota_get_partition_description(part, &desc) != ESP_OK ||
           esp_ota_get_partition_description(esp_ota_get_running_partition(), &mine) != ESP_OK ||
-          std::strncmp(desc.project_name, mine.project_name, sizeof(desc.project_name)) == 0) {
+          std::strncmp(desc.project_name, mine.project_name, sizeof(desc.project_name)) == 0 ||
+          std::strncmp(desc.project_name, "esphome", 7) == 0) {
         ESP_LOGE("cgdn1_dump", "inactive slot unreadable or not a different firmware, refusing");
         lwip_close(c);
         continue;
@@ -79,15 +80,25 @@ class Cgdn1Dump : public Component {
   }
   // First line from the client must equal the token (constant-time compare, 5 s to send it).
   bool authorised_(int c) {
-    timeval tv{5, 0};
-    lwip_setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    // One overall 5 s deadline for the whole line, and a hard cap on every received byte.
+    const TickType_t start = xTaskGetTickCount(), limit = pdMS_TO_TICKS(5000);
     char line[65] = {};
-    size_t n = 0;
-    while (n < sizeof(line) - 1) {
+    size_t n = 0, seen = 0;
+    while (seen < 80) {
+      const TickType_t used = xTaskGetTickCount() - start;
+      if (used >= limit) return false;
+      const uint32_t left_ms = (limit - used) * portTICK_PERIOD_MS;
+      timeval tv{int(left_ms / 1000), int(left_ms % 1000) * 1000};
+      lwip_setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
       char ch;
-      if (lwip_recv(c, &ch, 1, 0) != 1 || ch == '\n') break;
-      if (ch != '\r') line[n++] = ch;
+      if (lwip_recv(c, &ch, 1, 0) != 1) return false;
+      seen++;
+      if (ch == '\n') break;
+      if (ch == '\r') continue;
+      if (n >= sizeof(line) - 1) return false;
+      line[n++] = ch;
     }
+    if (seen >= 80) return false;
     unsigned diff = unsigned(n ^ token_.size());
     for (size_t i = 0; i < token_.size() && i < sizeof(line) - 1; i++) diff |= unsigned(line[i] ^ token_[i]);
     return diff == 0 && !token_.empty();
