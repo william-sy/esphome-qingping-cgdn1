@@ -19,6 +19,7 @@ class Cgdn1Dump : public Component {
  public:
   void set_port(uint16_t port) { port_ = port; }
   void set_token(const std::string &token) { token_ = token; }
+  void set_expect_project(const std::string &name) { expect_project_ = name; }
   float get_setup_priority() const override { return setup_priority::LATE; }
   void setup() override {
     xTaskCreate(&Cgdn1Dump::task_, "cgdn1_dump", 4096, this, 1, nullptr);
@@ -51,8 +52,7 @@ class Cgdn1Dump : public Component {
       if (part == nullptr || part == esp_ota_get_running_partition() ||
           esp_ota_get_partition_description(part, &desc) != ESP_OK ||
           esp_ota_get_partition_description(esp_ota_get_running_partition(), &mine) != ESP_OK ||
-          std::strncmp(desc.project_name, mine.project_name, sizeof(desc.project_name)) == 0 ||
-          std::strncmp(desc.project_name, "esphome", 7) == 0) {
+          !self->project_ok_(desc, mine)) {
         ESP_LOGE("cgdn1_dump", "inactive slot unreadable or not a different firmware, refusing");
         lwip_close(c);
         continue;
@@ -103,7 +103,15 @@ class Cgdn1Dump : public Component {
     for (size_t i = 0; i < token_.size() && i < sizeof(line) - 1; i++) diff |= unsigned(line[i] ^ token_[i]);
     return diff == 0 && !token_.empty();
   }
-  std::string token_;
+  // Allowlist when `expect_project` is set (exact match, fail closed). Without it, the best that can
+  // be done before the stock name is known: refuse the running project's name and anything "esphome*".
+  bool project_ok_(const esp_app_desc_t &desc, const esp_app_desc_t &mine) const {
+    if (!expect_project_.empty())
+      return std::strncmp(desc.project_name, expect_project_.c_str(), sizeof(desc.project_name)) == 0;
+    return std::strncmp(desc.project_name, mine.project_name, sizeof(desc.project_name)) != 0 &&
+           std::strncmp(desc.project_name, "esphome", 7) != 0;
+  }
+  std::string token_, expect_project_;
   uint16_t port_{8266};
 };
 

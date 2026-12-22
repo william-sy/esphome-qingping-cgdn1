@@ -4,5 +4,6 @@
 # The listener closes after one complete dump. Refused if the slot holds a firmware with the
 # same project name as the running one (e.g. an older ESPHome build with the same credentials).
 # Rebuild without `-s dump true` afterwards.
+# Once the log shows the slot's project name, add `expect_project: "<name>"` below to allowlist it.
 cgdn1_dump:
   token: !secret dump_token
