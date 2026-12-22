@@ -21,6 +21,8 @@ substitutions:
   # Time zone of the SNTP clock when portable (night mode hours are in it), e.g.
   #   esphome -s portable true -s timezone America/Chicago compile cgdn1.yaml
   timezone: "UTC"
+  # "true" to serve the inactive OTA slot (stock firmware) once over TCP, see packages/dump_true.yaml
+  dump: "false"
   ha_display: "false"
   ha_display_entity: sensor.cgdn1_display_feed
 
@@ -29,6 +31,7 @@ packages:
   bthome: !include packages/bthome_${bthome}.yaml
   portable: !include packages/portable_${portable}.yaml
   ha_display: !include packages/ha_display_${ha_display}.yaml
+  dump: !include packages/dump_${dump}.yaml
 
 esphome:
   name: ${name}
@@ -81,7 +84,7 @@ external_components:
   - source:
       type: local
       path: components
-    components: [cgdn1_boot, cgdn1_tcomp, cgdn1_display, cgdn1_touch, cgdn1_led, cgdn1_night, cgdn1_notify, cgdn1_pm]
+    components: [cgdn1_boot, cgdn1_tcomp, cgdn1_display, cgdn1_touch, cgdn1_led, cgdn1_night, cgdn1_notify, cgdn1_pm, cgdn1_dump]
 
 # Power latch (GPIO23/13/18 HIGH from a global constructor, before anything else runs) and the
 # back-button long-press power-off. Must always be present: without it the unit switches itself off.

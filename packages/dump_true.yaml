@@ -1,0 +1,4 @@
+# One-shot raw read of the inactive OTA slot (the stock firmware, until the first ESPHome OTA
+# overwrites it):  nc <device-ip> 8266 > stock_slot.bin   (about 1.9 MB, takes a minute)
+# Remove again afterwards: it is unauthenticated, though it never serves the running slot.
+cgdn1_dump:
