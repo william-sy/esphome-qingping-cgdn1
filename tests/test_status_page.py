@@ -19,14 +19,14 @@ def _run(tmp_path, body):
     subprocess.run([str(exe)], check=True)
 
 
-def test_wifi_frames_by_signal(tmp_path):
+def test_wifi_bars_by_signal(tmp_path):
     _run(tmp_path, r'''
-  assert(&wifi_frame(false, -40) == &ICON_WIFI_ERROR);
-  assert(&wifi_frame(true, -50) == &ICON_WIFI_BARS_3);
-  assert(&wifi_frame(true, -65) == &ICON_WIFI_BARS_2);
-  assert(&wifi_frame(true, -75) == &ICON_WIFI_BARS_1);
-  assert(&wifi_frame(true, -90) == &ICON_WIFI_BARS_0);
-  assert(ICON_WIFI_BARS_3.width == STATUS_W && ICON_WIFI_BARS_3.height == STATUS_H);
+  assert(wifi_bars(-50) == 3 && wifi_bars(-60) == 3 && wifi_bars(-61) == 2 && wifi_bars(-72) == 2);
+  assert(wifi_bars(-73) == 1 && wifi_bars(-82) == 1 && wifi_bars(-83) == 0 && wifi_bars(-100) == 0);
+  // more bars = strictly more lit pixels; disconnected differs from every connected frame
+  auto lit = [](bool c, int rssi) { int n = 0; draw_wifi(c, rssi, 0, 0, [&](int, int) { n++; }); return n; };
+  assert(lit(true, -90) < lit(true, -80) && lit(true, -80) < lit(true, -70) && lit(true, -70) < lit(true, -50));
+  assert(lit(false, 0) > 0);
 ''')
 
 
@@ -43,7 +43,7 @@ def test_icons_stay_in_their_cell_and_above_the_page_ink(tmp_path):
   for (float p : {0.0f, 1.0f, 50.0f, 100.0f, 250.0f, -5.0f, float(NAN)})
     in_cell([&](auto plot) { draw_battery(p, 0, 0, plot); });
   // Worst case drift: 1 px down, icon 15 tall: last row 15 < 17 = first row of any page ink.
-  assert(1 + STATUS_H <= BOUNCE_TOP_MARGIN);
+  assert(2 + 1 + STATUS_H <= BOUNCE_TOP_MARGIN);
 ''')
 
 

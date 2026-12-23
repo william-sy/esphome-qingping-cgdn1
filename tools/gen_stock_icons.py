@@ -53,15 +53,6 @@ ICONS = [
     ("PAGE_3", 0x3F404227, 4, 32, "page indicator, 3rd dot active"),
     ("PAGE_4", 0x3F404217, 4, 32, "page indicator, 4th dot active"),
     ("PAGE_5", 0x3F404207, 4, 32, "page indicator, 5th dot active"),
-    # WiFi status icon frames (oled_gui_draw_wifi_ico). The stock table at 0x3F4041C0 indexes them as
-    # [0]=0x3F4053E2 .. [6]=0x3F4053B5; the names below are by what they draw, 24x15 each.
-    ("WIFI_NONE", 0x3F4053E2, 15, 24, "wifi: blank (stock table index 0)"),
-    ("WIFI_SEARCH", 0x3F405388, 15, 24, "wifi: outline cone, no bars (stock table index 1)"),
-    ("WIFI_BARS_0", 0x3F40535B, 15, 24, "wifi: dot only (stock table index 2)"),
-    ("WIFI_BARS_1", 0x3F40532E, 15, 24, "wifi: dot + 1 arc (stock table index 3)"),
-    ("WIFI_BARS_2", 0x3F405301, 15, 24, "wifi: dot + 2 arcs (stock table index 4)"),
-    ("WIFI_BARS_3", 0x3F4052D4, 15, 24, "wifi: dot + 3 arcs, full (stock table index 5)"),
-    ("WIFI_ERROR", 0x3F4053B5, 15, 24, "wifi: crossed out / no internet (stock table index 6)"),
 ]
 
 # Index tables emitted after the icons: C array name, member icon names (in index order).
@@ -69,8 +60,6 @@ GROUPS = [
     ("HUGE_DIGITS", [f"HUGE_{i}" for i in range(10)]),
     ("LOADER_FRAMES", [f"LOADER_{i}" for i in range(3)]),
     ("PAGE_DOTS", [f"PAGE_{i}" for i in range(1, 6)]),
-    # By signal: no signal info, 1..3 bars (index = bars), searching, error.
-    ("WIFI_LEVELS", ["WIFI_BARS_0", "WIFI_BARS_1", "WIFI_BARS_2", "WIFI_BARS_3"]),
 ]
 
 

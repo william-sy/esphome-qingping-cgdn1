@@ -3,9 +3,10 @@
 // goes through a plot(x, y) callback, so the host tests (tests/test_status_page.py) compile this
 // with plain g++ and can render it as text.
 //
-// The WiFi frames are the stock bitmaps (oled_gui_draw_wifi_ico, stock_icons.h). The stock battery
-// bitmap could not be recovered from the app image, so the battery is drawn here: an outline with
-// a terminal and a fill that follows the percent.
+// Both icons are drawn here: the stock WiFi bitmap (oled_gui_draw_wifi_ico) is 24 x 15, larger than
+// wanted and unusable scaled down, and the stock battery bitmap could not be recovered from the
+// app image. WiFi: a dot and three arcs; battery: an outline with a terminal and a fill that
+// follows the percent.
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -14,48 +15,70 @@
 
 namespace esphome::cgdn1_display {
 
-/// Both icons live in a 24 x 15 cell.
-static constexpr int STATUS_W = 24, STATUS_H = 15;
+/// Both icons live in a 16 x 10 cell. (The stock WiFi bitmap is 24 x 15 and its thin arcs turn to
+/// blobs when scaled down, so the icon is drawn here: a dot and three arcs like stock's.)
+static constexpr int STATUS_W = 16, STATUS_H = 10;
 
-/// WiFi frame for the link: nullptr (draws nothing) is never returned; "not connected" is the
-/// crossed-out stock frame, connected maps the RSSI to 1..3 bars (stock draws bars + a dot).
-inline const StockIcon &wifi_frame(bool connected, int rssi_dbm) {
-  if (!connected)
-    return ICON_WIFI_ERROR;
-  const int bars = rssi_dbm >= -60 ? 3 : rssi_dbm >= -72 ? 2 : rssi_dbm >= -82 ? 1 : 0;
-  return *WIFI_LEVELS[bars];
-}
+/// Number of arcs lit for a link: 0 = dot only .. 3 = full. RSSI thresholds are ours.
+inline int wifi_bars(int rssi_dbm) { return rssi_dbm >= -60 ? 3 : rssi_dbm >= -72 ? 2 : rssi_dbm >= -82 ? 1 : 0; }
 
+/// WiFi at (x, y) in the 16 x 10 cell, drawn in a 15 x 10 box: dot at the bottom centre, arcs
+/// above it (inner, middle, outer), `bars` of them lit; not connected = an X.
 template<typename Plot> void draw_wifi(bool connected, int rssi_dbm, int x, int y, Plot plot) {
-  draw_stock_icon(wifi_frame(connected, rssi_dbm), x, y, plot);
+  static constexpr const char *outer[4] = {"....#######....", "..##.......##..", ".#...........#.", "#.............#"};
+  static constexpr const char *middle[3] = {".....#####.....", "...##.....##...", "..#.........#.."};
+  static constexpr const char *inner[2] = {"......###......", ".....#...#....."};
+  auto row = [&](const char *r, int dy) {
+    for (int c = 0; c < 15; c++)
+      if (r[c] == '#')
+        plot(x + c, y + dy);
+  };
+  if (!connected) {
+    for (int i = 0; i < 8; i++) {
+      plot(x + 4 + i, y + 1 + i);
+      plot(x + 11 - i, y + 1 + i);
+    }
+    return;
+  }
+  const int bars = wifi_bars(rssi_dbm);
+  plot(x + 7, y + 9);  // the dot
+  if (bars >= 1)
+    for (int i = 0; i < 2; i++)
+      row(inner[i], 7 + i);
+  if (bars >= 2)
+    for (int i = 0; i < 3; i++)
+      row(middle[i], 4 + i);
+  if (bars >= 3)
+    for (int i = 0; i < 4; i++)
+      row(outer[i], i);
 }
 
-/// Battery in the 24 x 15 cell at (x, y): body 21 x 11 with a 2 x 5 terminal on the right, the
+/// Battery in the 16 x 10 cell at (x, y): body 14 x 8 with a 2 x 4 terminal on the right, the
 /// inside filled left to right in proportion to `percent` (0..100; NaN draws an empty body with a
 /// dash). While charging the caller passes a rising animated percent.
 template<typename Plot> void draw_battery(float percent, int x, int y, Plot plot) {
-  const int top = y + 2;
-  for (int c = 0; c < 21; c++) {
+  const int top = y + 1;
+  for (int c = 0; c < 14; c++) {
     plot(x + c, top);
-    plot(x + c, top + 10);
+    plot(x + c, top + 7);
   }
-  for (int r = 0; r < 11; r++) {
+  for (int r = 0; r < 8; r++) {
     plot(x, top + r);
-    plot(x + 20, top + r);
+    plot(x + 13, top + r);
   }
-  for (int r = 0; r < 5; r++) {
-    plot(x + 21, top + 3 + r);
-    plot(x + 22, top + 3 + r);
+  for (int r = 0; r < 4; r++) {
+    plot(x + 14, top + 2 + r);
+    plot(x + 15, top + 2 + r);
   }
   if (std::isnan(percent)) {
-    for (int c = 7; c < 14; c++)
-      plot(x + c, top + 5);
+    for (int c = 5; c < 9; c++)
+      plot(x + c, top + 4);
     return;
   }
   const float pc = percent < 0.0f ? 0.0f : percent > 100.0f ? 100.0f : percent;
-  const int fill = (int) std::lround(pc * 16.0f / 100.0f);  // inside is 17 x 7 with a 1 px gap
+  const int fill = (int) std::lround(pc * 10.0f / 100.0f);  // inside is 10 x 4 with a 1 px gap
   for (int c = 0; c < fill; c++)
-    for (int r = 0; r < 7; r++)
+    for (int r = 0; r < 4; r++)
       plot(x + 2 + c, top + 2 + r);
 }
 
