@@ -42,6 +42,7 @@ def test_icons_stay_in_their_cell_and_above_the_page_ink(tmp_path):
   in_cell([&](auto plot) { draw_wifi(false, 0, 0, 0, plot); });
   for (float p : {0.0f, 1.0f, 50.0f, 100.0f, 250.0f, -5.0f, float(NAN)})
     in_cell([&](auto plot) { draw_battery(p, 0, 0, plot); });
+  in_cell([&](auto plot) { draw_bolt(0, 0, plot); });
   // Worst case drift: 1 px down, icon 15 tall: last row 15 < 17 = first row of any page ink.
   assert(2 + 1 + STATUS_H <= BOUNCE_TOP_MARGIN);
 ''')

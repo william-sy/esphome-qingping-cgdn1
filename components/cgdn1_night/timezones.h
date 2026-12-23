@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace esphome::cgdn1_night {
+namespace cgdn1_night {
 
 struct TzRule {
   uint8_t month, week, dow;
@@ -143,4 +143,4 @@ inline int32_t utc_offset_east(const Zone &z, int64_t utc_epoch) {
   return in_dst ? -z.dst_off : -z.std_off;
 }
 
-}  // namespace esphome::cgdn1_night
+}  // namespace cgdn1_night

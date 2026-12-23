@@ -82,6 +82,15 @@ template<typename Plot> void draw_battery(float percent, int x, int y, Plot plot
       plot(x + 2 + c, top + 2 + r);
 }
 
+/// Charging bolt, 5 x 9, top-left at (x, y): shown next to the battery while mains / USB is present.
+template<typename Plot> void draw_bolt(int x, int y, Plot plot) {
+  static constexpr const char *rows[9] = {"...##", "..##.", ".##..", "#####", "..##.", ".##..", "##...", "#....", "....."};
+  for (int r = 0; r < 8; r++)
+    for (int c = 0; c < 5; c++)
+      if (rows[r][c] == '#')
+        plot(x + c, y + r);
+}
+
 /// Percent to draw while charging: the fill steps up from `percent` to full, one step a second.
 inline float battery_charging_percent(float percent, uint32_t now_ms) {
   const float p = std::isnan(percent) ? 0.0f : percent;

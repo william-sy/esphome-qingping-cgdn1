@@ -1255,8 +1255,11 @@ display:
           auto *wf2 = wifi::global_wifi_component;
           draw_wifi(net, net ? (int) wf2->wifi_rssi() : 0, 3 + icon_pos.x, 2 + icon_pos.y, plot);
           const float batt = id(battery_level).state;
-          draw_battery(id(usb_power).state ? battery_charging_percent(batt, now) : batt,
+          const bool mains = id(usb_power).state;
+          draw_battery(mains ? battery_charging_percent(batt, now) : batt,
                        W - 3 - STATUS_W - icon_pos.x, 2 + icon_pos.y, plot);
+          if (mains)  // bolt left of the battery: USB / mains present (stock shows one too)
+            draw_bolt(W - 3 - STATUS_W - icon_pos.x - 8, 3 + icon_pos.y, plot);
         }
         if (id(pages).indicator_visible(now)) draw_page_dots(shown, COUNT, plot);
         return;

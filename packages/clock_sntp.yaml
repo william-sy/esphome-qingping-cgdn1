@@ -76,7 +76,7 @@ select:
     restore_value: true
     set_action:
       - lambda: |-
-          using namespace esphome::cgdn1_night;
+          using namespace cgdn1_night;
           // The zone the build was compiled with, captured before the first change.
           static const time::ParsedTimezone build_tz = time::get_global_tz();
           const Zone *z = x == "Build default" ? nullptr : find_zone(x.c_str());

@@ -46,7 +46,7 @@ def test_offsets_match_zoneinfo_through_2026_and_2027(tmp_path):
     src.write_text(r'''
 #include "timezones.h"
 #include <cstdio>
-using namespace esphome::cgdn1_night;
+using namespace cgdn1_night;
 int main() {
   for (const Zone &z : ZONES)
     for (int64_t t = 1767225600; t < 1830297600; t += 3 * 3600 + 7 * 60)  // 2026-01-01 .. 2028-01-01
