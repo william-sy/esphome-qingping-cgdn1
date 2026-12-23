@@ -1,0 +1,14 @@
+# Settings page in a browser: http://<device-ip>/ (login: admin + `web_password` from secrets.yaml).
+# Lists every entity of the device with its current value; the settings (Temperature offset and
+# unit, Clock format, Pixel drift, Display brightness, Night mode, ...) can be changed there with no
+# Home Assistant. Version 3 with the page's JS and CSS served by the device itself (local), so it
+# works on a LAN without internet. Costs ~100-200 KB of flash and some RAM. Plain HTTP: anyone on the
+# network who can sniff it can read the login, so only use it on a network you trust, and use a
+# password you do not use anywhere else.
+web_server:
+  port: 80
+  version: 3
+  local: true
+  auth:
+    username: admin
+    password: !secret web_password

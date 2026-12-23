@@ -23,6 +23,9 @@ substitutions:
   timezone: "UTC"
   # "true" to serve the inactive OTA slot (stock firmware) once over TCP, see packages/dump_true.yaml
   dump: "false"
+  # "true" for a settings page in a browser (http://<device-ip>/, login admin + web_password):
+  # every setting entity of the device, no Home Assistant needed. packages/web_true.yaml
+  web: "false"
   # SCD40 automatic self-calibration (stock "co2_asc"). The ESPHome scd4x component applies it
   # once at boot, so this is a build option, not a runtime switch. Use "false" only for a unit that
   # never sees fresh outdoor air (ASC assumes the lowest reading of a week is ~420 ppm).
@@ -36,6 +39,7 @@ packages:
   portable: !include packages/portable_${portable}.yaml
   ha_display: !include packages/ha_display_${ha_display}.yaml
   dump: !include packages/dump_${dump}.yaml
+  web: !include packages/web_${web}.yaml
 
 esphome:
   name: ${name}
