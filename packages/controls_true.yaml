@@ -1,4 +1,4 @@
-# Restart and "Boot other firmware slot". Left out entirely when `web` is "open" (a no-login page
+# Restart, "Boot other firmware slot" and "Calibrate CO2 (forced)". Left out entirely when `web` is "open" (a no-login page
 # must not be able to press them: the web server serves a button's press URL even when the button is
 # marked internal).
 button:
@@ -14,3 +14,14 @@ button:
     entity_category: config
     on_press:
       - lambda: id(boot).boot_other_slot();
+  # Forced CO2 calibration: sets the SCD40 to "CO2 calibration reference" ppm. Fresh outdoor air for
+  # 3+ minutes first; a wrong reference makes every later reading wrong (undo: SCD40 factory reset
+  # or a new calibration against a known value).
+  - platform: template
+    id: co2_force_cal
+    name: "Calibrate CO2 (forced)"
+    entity_category: config
+    on_press:
+      - scd4x.perform_forced_calibration:
+          id: scd40
+          value: !lambda 'return (uint16_t) id(co2_reference).state;'

@@ -84,10 +84,11 @@ def test_open_web_page_has_no_login_and_cannot_flash():
     # The press URL of an `internal` button still works on the web server, so they are not defined at all.
     names = {b.get("name") for b in cfg.get("button", [])}
     assert "Restart" not in names and "Boot other firmware slot" not in names
+    assert "Calibrate CO2 (forced)" not in names
     # ...and only in open mode
     for subs in (DEFAULT, ("web", "true")):
         names = {b.get("name") for b in merged(*subs)["button"]}
-        assert {"Restart", "Boot other firmware slot"} <= names
+        assert {"Restart", "Boot other firmware slot", "Calibrate CO2 (forced)"} <= names
 
 
 def test_clock_from_home_assistant_when_asked():

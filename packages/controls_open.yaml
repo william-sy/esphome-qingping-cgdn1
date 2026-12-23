@@ -1,4 +1,4 @@
-# Restart and "Boot other firmware slot". Left out entirely when `web` is "open" (a no-login page
+# Restart, "Boot other firmware slot" and "Calibrate CO2 (forced)". Left out entirely when `web` is "open" (a no-login page
 # must not be able to press them: the web server serves a button's press URL even when the button is
 # marked internal).
 {}

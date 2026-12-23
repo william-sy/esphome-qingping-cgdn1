@@ -26,6 +26,8 @@ substitutions:
   # Clock source: "sntp" (default, any NTP server, "Time zone" select) or "homeassistant" (time and zone
   # from HA over the API). packages/clock_*.yaml. ntp_server: the server tried first.
   clock: "sntp"
+  # Auto power-off is compiled out in `web: open` (anyone on the network could set it to 1 minute).
+  auto_off_ok: "${'false' if web == 'open' else 'true'}"
   # Heat / power experiments (build options): CPU 80 / 160 / 240 MHz, WiFi modem sleep none / light /
   # high (ESPHome may still force it off while the Bluetooth proxy is on), SCD40 mode periodic
   # (a reading every 5 s) / low_power_periodic (every 30 s, ~1/5 of the heat and power).
@@ -1124,7 +1126,7 @@ interval:
           }
           // Auto power-off, battery only (the back button powers it on again).
           const uint32_t po_s = (uint32_t) (id(auto_power_off).state * 60.0f);
-          if (po_s > 0 && !id(usb_power).state && in.idle_s >= po_s) id(boot).power_off_idle();
+          if (${auto_off_ok} && po_s > 0 && !id(usb_power).state && in.idle_s >= po_s) id(boot).power_off_idle();
   - interval: 1s  # the stock model steps once per second: do not change
     then:
       - lambda: |-
@@ -1951,16 +1953,3 @@ text:
           auto &c = id(led_custom);
           c.pm10 = cgdn1_led::parse_list(x.c_str(), c.pm10_th, 5);
           if (!c.pm10 && !x.empty()) ESP_LOGW("led", "PM10 LED thresholds '%s' ignored: need 5 ascending numbers", x.c_str());
-
-button:
-  # Forced CO2 calibration: sets the SCD40 to "CO2 calibration reference" ppm. Fresh outdoor air for
-  # 3+ minutes first; a wrong reference makes every later reading wrong (undo: SCD40 factory reset
-  # or a new calibration against a known value).
-  - platform: template
-    id: co2_force_cal
-    name: "Calibrate CO2 (forced)"
-    entity_category: config
-    on_press:
-      - scd4x.perform_forced_calibration:
-          id: scd40
-          value: !lambda 'return (uint16_t) id(co2_reference).state;'
