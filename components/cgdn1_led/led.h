@@ -21,6 +21,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 
 namespace cgdn1_led {
 
@@ -101,10 +102,48 @@ static constexpr uint16_t CO2_TH[3] = {1000, 2000, 3000};   // ppm (co2_led_th d
 static constexpr uint16_t TEMP_TH[3] = {2300, 2650, 2800};  // degC * 100 (temp_led_th default)
 static constexpr uint16_t HUMI_TH[3] = {2000, 4000, 6000};  // %RH * 100 (humi_led_th default)
 
+// User-set thresholds (stock `*_led_th` settings, here the "... LED thresholds" text entities).
+// A sensor with its flag false uses the stock tables above. Temperature in degC, humidity in %RH,
+// CO2 in ppm, PM in ug/m3, always ascending.
+struct Custom {
+  bool co2{false}, temp{false}, humi{false}, pm25{false}, pm10{false};
+  float co2_th[3]{}, temp_th[3]{}, humi_th[3]{}, pm25_th[5]{}, pm10_th[5]{};
+};
+
+// "1000, 2000, 3000" -> exactly n finite, strictly ascending numbers (commas, spaces or semicolons
+// between them). Returns false (out untouched) for anything else.
+inline bool parse_list(const char *text, float *out, int n) {
+  float v[8];
+  int count = 0;
+  const char *p = text;
+  while (*p != '\0') {
+    while (*p == ' ' || *p == ',' || *p == ';' || *p == '\t')
+      p++;
+    if (*p == '\0')
+      break;
+    char *end;
+    const float f = std::strtof(p, &end);
+    if (end == p || !std::isfinite(f) || count >= 8)
+      return false;
+    v[count++] = f;
+    p = end;
+    if (*p != '\0' && *p != ' ' && *p != ',' && *p != ';' && *p != '\t')
+      return false;
+  }
+  if (count != n)
+    return false;
+  for (int i = 1; i < n; i++)
+    if (!(v[i] > v[i - 1]))
+      return false;
+  for (int i = 0; i < n; i++)
+    out[i] = v[i];
+  return true;
+}
+
 // Colour for a valid reading. `v` is the value as displayed (PM/CO2 are compared as the rounded
 // integer, like stock's s16/u16 fields; T/RH as float * 100 against the *100 thresholds).
 // NaN = no data -> ORANGE_BLINK (stock status 0); SENSOR_NONE -> OFF.
-inline Colour level(Sensor s, float v, PmStandard std = PM_CHINA) {
+inline Colour level(Sensor s, float v, PmStandard std = PM_CHINA, const Custom *cu = nullptr) {
   if (s == SENSOR_NONE)
     return OFF;
   if (std::isnan(v))
@@ -113,25 +152,45 @@ inline Colour level(Sensor s, float v, PmStandard std = PM_CHINA) {
   switch (s) {
     case SENSOR_PM1:     // ours: no PM1.0 standard, so the PM2.5 table
     case SENSOR_PM25: {  // '<=' (FUN_400e63a4 case 1)
-      const auto &t = PM25_TH[si];
       const long x = std::lround(v);
+      if (cu != nullptr && cu->pm25) {
+        const auto &c = cu->pm25_th;
+        return x <= c[0] ? GREEN : x <= c[1] ? YELLOW : x <= c[2] ? ORANGE : x <= c[3] ? RED : x <= c[4] ? DEEP_RED : PURPLE;
+      }
+      const auto &t = PM25_TH[si];
       return x <= t[0] ? GREEN : x <= t[1] ? YELLOW : x <= t[2] ? ORANGE : x <= t[3] ? RED : x <= t[4] ? DEEP_RED : PURPLE;
     }
     case SENSOR_PM10: {  // strict '<' (case 2)
-      const auto &t = PM10_TH[si];
       const long x = std::lround(v);
+      if (cu != nullptr && cu->pm10) {
+        const auto &c = cu->pm10_th;
+        return x < c[0] ? GREEN : x < c[1] ? YELLOW : x < c[2] ? ORANGE : x < c[3] ? RED : x < c[4] ? DEEP_RED : PURPLE;
+      }
+      const auto &t = PM10_TH[si];
       return x < t[0] ? GREEN : x < t[1] ? YELLOW : x < t[2] ? ORANGE : x < t[3] ? RED : x < t[4] ? DEEP_RED : PURPLE;
     }
     case SENSOR_CO2: {  // '<=' (case 3): no yellow, no purple
       const long x = std::lround(v);
+      if (cu != nullptr && cu->co2) {
+        const auto &c = cu->co2_th;
+        return x <= c[0] ? GREEN : x <= c[1] ? ORANGE : x <= c[2] ? RED : DEEP_RED;
+      }
       return x <= CO2_TH[0] ? GREEN : x <= CO2_TH[1] ? ORANGE : x <= CO2_TH[2] ? RED : DEEP_RED;
     }
     case SENSOR_TEMP: {  // float T * 100 vs (float) threshold (case 4)
       const float x = v * 100.0f;
+      if (cu != nullptr && cu->temp) {
+        const auto &c = cu->temp_th;
+        return x < c[0] * 100.0f ? BLUE : x < c[1] * 100.0f ? GREEN : x < c[2] * 100.0f ? YELLOW : ORANGE;
+      }
       return x < (float) TEMP_TH[0] ? BLUE : x < (float) TEMP_TH[1] ? GREEN : x < (float) TEMP_TH[2] ? YELLOW : ORANGE;
     }
     case SENSOR_HUMI: {  // case 5
       const float x = v * 100.0f;
+      if (cu != nullptr && cu->humi) {
+        const auto &c = cu->humi_th;
+        return x < c[0] * 100.0f ? ORANGE : x < c[1] * 100.0f ? YELLOW : x < c[2] * 100.0f ? GREEN : BLUE;
+      }
       return x < (float) HUMI_TH[0] ? ORANGE : x < (float) HUMI_TH[1] ? YELLOW : x < (float) HUMI_TH[2] ? GREEN : BLUE;
     }
     default:
@@ -150,6 +209,7 @@ struct Inputs {
   float value{NAN};            // its value (NaN = no data)
   bool warming_up{false};    // early after boot: no data yet is "warming up" (stock status 1 -> off)
   PmStandard standard{PM_CHINA};
+  const Custom *custom{nullptr};  // user thresholds, null = stock tables
 };
 
 // Priority: disabled / power-off / display off > test pattern > OTA > boot screen > level.
@@ -162,7 +222,7 @@ inline Colour target(const Inputs &in) {
     return OFF;
   if (std::isnan(in.value) && in.warming_up)
     return OFF;
-  return level(in.sensor, in.value, in.standard);
+  return level(in.sensor, in.value, in.standard, in.custom);
 }
 
 // RGB_LED_Task: call tick() every 100 ms; it returns the duties to write.

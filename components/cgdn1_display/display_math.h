@@ -129,6 +129,24 @@ struct PageSlider {
   /// before begin() (a touch on the boot screen or a test pattern: no slide, no 50 Hz redraws).
   void next(uint32_t now) { this->touch_(1, now); }
   void prev(uint32_t now) { this->touch_(-1, now); }
+  /// Carousel: slide on to the next page by itself (no indicator, like the info page dwell).
+  void advance(uint32_t now) {
+    if (this->count_ <= 1)
+      return;
+    if (!this->animating())
+      this->t_frame_ = now;
+    this->target_++;
+  }
+  /// Idle clock: show `page` at once (no slide); the ring and its dwell setting stay.
+  void jump(int page, uint32_t now) {
+    if (this->count_ <= 1)
+      return;
+    const int tp = mod_(page, this->count_);
+    this->target_ = tp;
+    this->off_ = tp * PAGE_PX;
+    this->t_frame_ = now;
+    this->t_settled_ = now;
+  }
   /// Whole frames since the last call (a slide only); normalised once settled.
   void update(uint32_t now) {
     uint32_t n = (now - this->t_frame_) / FRAME_MS;

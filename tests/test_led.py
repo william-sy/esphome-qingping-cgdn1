@@ -265,3 +265,43 @@ def test_blink_via_nan_tick(drv):
     out = colours(drv, [tick(value="nan")] * 3)
     assert out == ["orange_blink"] * 3
 
+
+
+def test_custom_thresholds_and_parse(tmp_path):
+    cc = shutil.which("c++")
+    assert cc
+    src = tmp_path / "c.cpp"
+    src.write_text(r'''
+#include "led.h"
+#include <cassert>
+using namespace cgdn1_led;
+int main() {
+  float a[5];
+  assert(parse_list("1000, 2000,3000", a, 3) && a[0] == 1000 && a[2] == 3000);
+  assert(parse_list(" 23.0 26.5 28 ", a, 3) && a[1] == 26.5f);
+  assert(parse_list("35;75;115;150;250", a, 5));
+  assert(!parse_list("1000,2000", a, 3));            // too few
+  assert(!parse_list("1000,2000,3000,4000", a, 3));  // too many
+  assert(!parse_list("3000,2000,1000", a, 3));       // not ascending
+  assert(!parse_list("1000,abc,3000", a, 3));
+  assert(!parse_list("1000,2000,3000x", a, 3));
+  assert(!parse_list("", a, 3));
+  Custom c;
+  c.co2 = true; c.co2_th[0] = 800; c.co2_th[1] = 1200; c.co2_th[2] = 1600;
+  assert(level(SENSOR_CO2, 900, PM_CHINA, nullptr) == GREEN);   // stock: <= 1000 green
+  assert(level(SENSOR_CO2, 900, PM_CHINA, &c) == ORANGE);       // custom: > 800
+  assert(level(SENSOR_CO2, 1700, PM_CHINA, &c) == DEEP_RED);
+  c.temp = true; c.temp_th[0] = 20; c.temp_th[1] = 24; c.temp_th[2] = 26;
+  assert(level(SENSOR_TEMP, 21.0f, PM_CHINA, &c) == GREEN && level(SENSOR_TEMP, 19.0f, PM_CHINA, &c) == BLUE);
+  c.pm25 = true; for (int i = 0; i < 5; i++) c.pm25_th[i] = 10 * (i + 1);
+  assert(level(SENSOR_PM25, 5, PM_CHINA, &c) == GREEN && level(SENSOR_PM25, 60, PM_CHINA, &c) == PURPLE);
+  // a sensor whose flag is false keeps the stock table even with a Custom given
+  assert(level(SENSOR_HUMI, 50, PM_CHINA, &c) == level(SENSOR_HUMI, 50, PM_CHINA, nullptr));
+  Inputs in; in.sensor = SENSOR_CO2; in.value = 900; in.custom = &c;
+  Engine e; e.tick(in); assert(e.colour() == ORANGE);
+  return 0;
+}
+''')
+    exe = tmp_path / "c"
+    subprocess.run([cc, "-std=c++17", "-Wall", "-Wextra", "-Werror", f"-I{LED_DIR}", str(src), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)

@@ -113,8 +113,27 @@ noted):
 - Build options: `-s cpu_mhz 80|160|240` (default 160), `-s wifi_ps none|light|high` (WiFi modem
   sleep; ESPHome may still force it off while the Bluetooth proxy is on), `-s co2_mode
   periodic|low_power_periodic` (SCD40 reading every 5 s / every 30 s, about 1/5 of its heat),
-  `-s clock_page false` (no clock page), `-s web true|open` (settings page), `-s clock
+  `-s web true|open` (settings page), `-s clock
   sntp|homeassistant`.
+
+## Calibration, LED thresholds, pages and idle screens
+
+- **Calibration** (stock `*_offset` / `*_zoom`): offsets and zooms for temperature, humidity, CO2,
+  PM2.5 and PM10. A non-zero zoom (0.1 % units) replaces the offset. **Calibrate CO2 (forced)**
+  sets the SCD40 to "CO2 calibration reference" (default 420 ppm): fresh outdoor air for 3+ minutes
+  first, and a wrong reference makes every later reading wrong. **CO2 interval** is how often the
+  CO2 value is published.
+- **LED thresholds** (stock `*_led_th`): text entities such as `1000, 2000, 3000` for CO2, the
+  temperature, humidity and PM2.5 / PM10 (empty PM = the "PM standard" table). A value that is not
+  that many ascending numbers is ignored.
+- **Show ... page** switches pick which pages are in the ring (PM1.0, PM2.5, PM10, CO2, temperature,
+  humidity, clock); the info page is always there.
+- **Idle screen**: "Selected sensor", "CO2 + temperature" (fixed), "Clock" (jumps to the clock page)
+  or "Carousel" (slides through the pages every **Auto page time** seconds), after **Idle screen
+  delay** seconds without touch.
+- **Charge screen**: a long press of the back button on USB power shows a big battery and percent for
+  10 s after each touch (stock "power off" on USB); a long press again returns. On battery it powers
+  off as before.
 
 ## Features
 

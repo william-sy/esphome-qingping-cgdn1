@@ -99,6 +99,42 @@ inline float battery_charging_percent(float percent, uint32_t now_ms) {
   return p + span * (float) ((now_ms / 1000) % steps) / (float) (steps - 1);
 }
 
+// ---- Charge screen (stock "shut down and charge") ----------------------------------------------
+
+/// Big battery with its percent, for the "power off" on USB: outline 114 x 46 with a terminal, the
+/// fill in proportion to `percent` (rising in steps while charging), the number in the stock HUGE
+/// digits below it with the stock "%" glyph. Page origin (0, 0), 160 x 128.
+template<typename Plot> void draw_charge_screen(float percent, bool charging, uint32_t now_ms, Plot plot) {
+  const float shown = charging ? battery_charging_percent(percent, now_ms) : percent;
+  const int x0 = 20, y0 = 8, w = 114, h = 46;
+  for (int c = 0; c < w; c++)
+    for (int t = 0; t < 2; t++) {
+      plot(x0 + c, y0 + t);
+      plot(x0 + c, y0 + h - 1 - t);
+    }
+  for (int r = 0; r < h; r++)
+    for (int t = 0; t < 2; t++) {
+      plot(x0 + t, y0 + r);
+      plot(x0 + w - 1 - t, y0 + r);
+    }
+  for (int r = 14; r < h - 14; r++)
+    for (int t = 0; t < 6; t++)
+      plot(x0 + w + t, y0 + r);
+  if (!std::isnan(shown)) {
+    const float pc = shown < 0.0f ? 0.0f : shown > 100.0f ? 100.0f : shown;
+    const int fill = (int) std::lround(pc * (w - 10) / 100.0f);
+    for (int c = 0; c < fill; c++)
+      for (int r = 5; r < h - 5; r++)
+        plot(x0 + 5 + c, y0 + r);
+  }
+  const int value = std::isnan(percent) ? 0 : (int) std::lround(percent < 0 ? 0 : percent > 100 ? 100 : percent);
+  const HugeNumber hn = huge_number(value, false);
+  const int oy = 68 - HUGE_Y;
+  for (int i = 0; i < hn.n; i++)
+    draw_stock_icon(*hn.parts[i].icon, hn.parts[i].x, oy + HUGE_Y, plot);
+  draw_stock_icon(ICON_PERCENT, 80 + (hn.width >> 1), oy + PERCENT_Y, plot);
+}
+
 // ---- Clock page ---------------------------------------------------------------------------
 
 struct ClockText {

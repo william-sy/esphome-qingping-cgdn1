@@ -26,11 +26,6 @@ substitutions:
   # Clock source: "sntp" (default, any NTP server, "Time zone" select) or "homeassistant" (time and zone
   # from HA over the API). packages/clock_*.yaml. ntp_server: the server tried first.
   clock: "sntp"
-  # "false" leaves the clock page out of the page ring (the clock itself still runs for night mode).
-  clock_page: "true"
-  clock_idx: "${6 if clock_page == 'true' else -1}"
-  info_idx: "${7 if clock_page == 'true' else 6}"
-  page_count: "${8 if clock_page == 'true' else 7}"
   # Heat / power experiments (build options): CPU 80 / 160 / 240 MHz, WiFi modem sleep none / light /
   # high (ESPHome may still force it off while the Bluetooth proxy is on), SCD40 mode periodic
   # (a reading every 5 s) / low_power_periodic (every 30 s, ~1/5 of the heat and power).
@@ -68,6 +63,17 @@ esphome:
       then:
         - lambda: |-
             id(pm_power).set_cycle_ms(uint32_t(id(pm_interval).state) * 60000UL);
+            {
+              auto &c = id(led_custom);
+              c.co2 = cgdn1_led::parse_list(id(led_th_co2).state.c_str(), c.co2_th, 3);
+              c.temp = cgdn1_led::parse_list(id(led_th_temp).state.c_str(), c.temp_th, 3);
+              c.humi = cgdn1_led::parse_list(id(led_th_humi).state.c_str(), c.humi_th, 3);
+              c.pm25 = cgdn1_led::parse_list(id(led_th_pm25).state.c_str(), c.pm25_th, 5);
+              c.pm10 = cgdn1_led::parse_list(id(led_th_pm10).state.c_str(), c.pm10_th, 5);
+            }
+            id(scd40).stop_poller();
+            id(scd40).set_update_interval(uint32_t(id(co2_interval).state) * 1000UL);
+            id(scd40).start_poller();
             id(oled).set_update_interval(id(screen_refresh).active_index().value_or(1) == 0   ? 125
                                          : id(screen_refresh).active_index().value_or(1) == 1 ? 250
                                          : id(screen_refresh).active_index().value_or(1) == 2 ? 500
@@ -254,6 +260,7 @@ i2c:
 sensor:
   # SCD40 CO2 @0x62 (stock cmds 0x21b1/0x3f86 = start/stop periodic measurement).
   - platform: scd4x
+    id: scd40
     i2c_id: bus_a
     address: 0x62
     update_interval: 60s
@@ -266,6 +273,8 @@ sensor:
       # last_reported. A real sample must refresh physical-source freshness,
       # even when its number is unchanged; screen telemetry must not do that.
       force_update: true
+      filters:
+        - lambda: return tcomp::apply_user_cal(x, id(co2_offset).state, id(co2_zoom).state, 0.0f, 10000.0f);
       on_value:
         - lambda: id(display_sources).local_co2_seen(millis());
     # The SCD40's own T/RH (self-heated, offset-compensated): diagnostic cross-check only.
@@ -289,9 +298,13 @@ sensor:
     pm_2_5:
       id: pm25
       name: "PM2.5"
+      filters:
+        - lambda: return tcomp::apply_user_cal(x, id(pm25_offset).state, id(pm25_zoom).state, 0.0f, 1000.0f);
     pm_10_0:
       id: pm10
       name: "PM10"
+      filters:
+        - lambda: return tcomp::apply_user_cal(x, id(pm10_offset).state, id(pm10_zoom).state, 0.0f, 1000.0f);
 
   # T/RH @0x44 is a Sensirion SHT4x: the stock driver (FUN_400f0cac/0cd4/0e0c) sends the
   # single-byte SHT4x commands 0x94 (soft reset), 0xFD (measure, high precision; then a
@@ -494,7 +507,15 @@ script:
             - event.trigger:
                 id: power_button_event
                 event_type: long_press
-            - lambda: id(boot).power_off_long_press();
+            - lambda: |-
+                if (id(usb_power).state) {  // stock: "power off" on USB = the charging screen, not off
+                  id(charge_mode) = !id(charge_mode);
+                  id(night_activity_ms) = millis();
+                  if (id(charge_mode)) id(display_switch).turn_on();
+                  ESP_LOGI("charge", "charge screen %s", id(charge_mode) ? "on" : "off");
+                } else {
+                  id(boot).power_off_long_press();
+                }
 
   # MQTT screen messages: light the panel for a newly shown message (unless "wake": false),
   # publish the outcomes, redraw right away on a change (not at the next 125 ms update). Run
@@ -540,6 +561,7 @@ script:
           in.test_pattern = id(oled).get_test_pattern() != cgdn1_display::TEST_PATTERN_OFF;
           in.ota = id(led_ota);
           in.sensor = idle_dark ? SENSOR_CO2 : id(led_shown);
+          in.custom = &id(led_custom);
           switch (in.sensor) {
             case SENSOR_PM1: in.value = id(pm1).state; break;
             case SENSOR_PM25: in.value = id(pm25).state; break;
@@ -688,6 +710,14 @@ globals:
   - id: screen_idle_off
     type: bool
     initial_value: "false"
+  # Stock "power off" on USB: the unit stays on and shows a charging screen for a few seconds
+  # (long press toggles it, see the power_button_hold script).
+  - id: charge_mode
+    type: bool
+    initial_value: "false"
+  # User LED thresholds (the "... LED thresholds" text entities), parsed at boot and on change.
+  - id: led_custom
+    type: cgdn1_led::Custom
   - id: led_shown
     type: cgdn1_led::Sensor
     initial_value: cgdn1_led::SENSOR_NONE
@@ -770,7 +800,7 @@ number:
     restore_value: true
     mode: box
   # Stock user calibration (cloud "temperature_offset"/"humidity_offset", config_store
-  # 0x43/0x45; the *_zoom variants are not exposed). Applied after the model, before the
+  # 0x43/0x45; the zoom variants follow). Applied after the model, before the
   # final clamps (T >= 0, RH 0..99.9).
   - platform: template
     id: tc_temp_offset
@@ -793,6 +823,148 @@ number:
     max_value: 20
     step: 0.1
     initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  # Zoom (stock *_zoom): a non-zero zoom replaces the offset, +zoom/1000 of the reading (0.1 % units).
+  - platform: template
+    id: tc_temp_zoom
+    name: "Temperature zoom"
+    entity_category: config
+    min_value: -200
+    max_value: 200
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  - platform: template
+    id: tc_rh_zoom
+    name: "Humidity zoom"
+    entity_category: config
+    min_value: -200
+    max_value: 200
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  # CO2 and PM calibration (stock co2/pm25/pm10 _offset and _zoom): out = reading + offset, or with a
+  # non-zero zoom reading * (1 + zoom / 1000). PM1.0 follows no setting.
+  - platform: template
+    id: co2_offset
+    name: "CO2 offset"
+    entity_category: config
+    unit_of_measurement: "ppm"
+    min_value: -500
+    max_value: 500
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  - platform: template
+    id: co2_zoom
+    name: "CO2 zoom"
+    entity_category: config
+    min_value: -200
+    max_value: 200
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  - platform: template
+    id: pm25_offset
+    name: "PM2.5 offset"
+    entity_category: config
+    unit_of_measurement: "µg/m³"
+    min_value: -100
+    max_value: 100
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  - platform: template
+    id: pm25_zoom
+    name: "PM2.5 zoom"
+    entity_category: config
+    min_value: -200
+    max_value: 200
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  - platform: template
+    id: pm10_offset
+    name: "PM10 offset"
+    entity_category: config
+    unit_of_measurement: "µg/m³"
+    min_value: -100
+    max_value: 100
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  - platform: template
+    id: pm10_zoom
+    name: "PM10 zoom"
+    entity_category: config
+    min_value: -200
+    max_value: 200
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    mode: box
+  # Forced CO2 calibration: the reference concentration the "Calibrate CO2" button sets the SCD40 to.
+  # Put the unit in fresh outdoor air (about 420 ppm) for at least 3 minutes first.
+  - platform: template
+    id: co2_reference
+    name: "CO2 calibration reference"
+    entity_category: config
+    unit_of_measurement: "ppm"
+    min_value: 400
+    max_value: 2000
+    step: 1
+    initial_value: 420
+    optimistic: true
+    restore_value: true
+    mode: box
+  # How often the CO2 reading is published (the SCD40 itself measures every 5 s, or every 30 s with
+  # `-s co2_mode low_power_periodic`).
+  - platform: template
+    id: co2_interval
+    name: "CO2 interval"
+    icon: mdi:timer-outline
+    entity_category: config
+    unit_of_measurement: "s"
+    min_value: 10
+    max_value: 600
+    step: 5
+    initial_value: 60
+    optimistic: true
+    restore_value: true
+    mode: box
+    set_action:
+      - lambda: |-
+          id(scd40).stop_poller();
+          id(scd40).set_update_interval(uint32_t(x) * 1000UL);
+          id(scd40).start_poller();
+  # Seconds each page is shown by the "Carousel" idle screen (stock auto_slideing_time).
+  - platform: template
+    id: auto_page_time
+    name: "Auto page time"
+    icon: mdi:page-next-outline
+    entity_category: config
+    unit_of_measurement: "s"
+    min_value: 2
+    max_value: 300
+    step: 1
+    initial_value: 10
     optimistic: true
     restore_value: true
     mode: box
@@ -943,7 +1115,10 @@ interval:
           // Screen-off timer: dark after N idle seconds, a touch / the back button wakes it.
           const uint32_t off_s = (uint32_t) id(screen_off_timer).state;
           if (id(oled).is_on()) id(screen_idle_off) = false;
-          if (off_s > 0 && id(oled).is_on() && in.idle_s >= off_s) {
+          if (id(charge_mode)) {
+            // The charging screen stays 10 s after a touch / button, then the panel goes dark (LED off).
+            if (id(oled).is_on() && in.idle_s >= 10) id(display_switch).turn_off();
+          } else if (off_s > 0 && id(oled).is_on() && in.idle_s >= off_s) {
             id(screen_idle_off) = true;
             id(display_switch).turn_off();
           }
@@ -978,6 +1153,8 @@ interval:
           const float toff = id(tc_temp_offset).state, rhoff = id(tc_rh_offset).state;
           in.cal.t_off_c100 = std::isnan(toff) ? 0 : (int) lroundf(toff * 100.0f);
           in.cal.rh_off_d10 = std::isnan(rhoff) ? 0 : (int) lroundf(rhoff * 10.0f);
+          in.cal.t_zoom = std::isnan(id(tc_temp_zoom).state) ? 0 : (int) lroundf(id(tc_temp_zoom).state);
+          in.cal.rh_zoom = std::isnan(id(tc_rh_zoom).state) ? 0 : (int) lroundf(id(tc_rh_zoom).state);
           const bool ok = tc.tick(in, id(tc_saved), &id(tc_heat_saved));
           const auto &st = tc.state();
           if (ok && !was_ready)
@@ -1198,6 +1375,18 @@ display:
         return;
       }
 
+      // ---- charge screen ("power off" on USB): big battery + percent, LED off; leaves when USB goes.
+      if (id(charge_mode)) {
+        if (!id(usb_power).state) {
+          id(charge_mode) = false;
+        } else {
+          id(led_shown) = cgdn1_led::SENSOR_NONE;
+          cgdn1_display::draw_charge_screen(id(battery_level).state, true, now,
+                                            [&it](int x, int y) { it.draw_pixel_at(x, y, display::COLOR_ON); });
+          return;
+        }
+      }
+
       {
         using namespace cgdn1_display;
         struct Entry {
@@ -1213,15 +1402,56 @@ display:
             {PageKind::TEMP, temp_shown, cgdn1_led::SENSOR_TEMP},
             {PageKind::HUMI, id(rh_comp).state, cgdn1_led::SENSOR_HUMI},
         };
-        static constexpr int CLOCK = ${clock_idx}, INFO = ${info_idx}, COUNT = ${page_count}, FIRST = 1;  // FIRST = PM2.5
+        // Page identities: 0..5 = the sensor pages above, 6 = clock, 7 = info. The ring is the pages the
+        // "Show ... page" switches leave on, in this order, plus the info page; rebuilt on a change.
+        static constexpr int PID_CLOCK = 6, PID_INFO = 7;
         static constexpr uint32_t INFO_DWELL_MS = 10000;
-        static bool started = false;
-        if (!started) {
-          started = true;
-          id(pages).begin(COUNT, now, FIRST);
-          id(pages).set_dwell(INFO, INFO_DWELL_MS);
+        static int ring[8];
+        static int ring_n = 0;
+        static uint32_t ring_mask = 0xFFFFFFFFu;
+        const bool vis[7] = {id(page_pm1).state,  id(page_pm25).state, id(page_pm10).state, id(page_co2).state,
+                             id(page_temp).state, id(page_humi).state, id(page_clock).state};
+        uint32_t mask = 0;
+        for (int i = 0; i < 7; i++)
+          if (vis[i]) mask |= 1u << i;
+        if (mask != ring_mask) {
+          ring_mask = mask;
+          ring_n = 0;
+          int first = 0;
+          for (int i = 0; i < 7; i++) {
+            if (!vis[i]) continue;
+            if (i == 1) first = ring_n;  // start on PM2.5 like stock, when it is shown
+            ring[ring_n++] = i;
+          }
+          ring[ring_n++] = PID_INFO;
+          id(pages).begin(ring_n, now, first);
+          id(pages).set_dwell(ring_n - 1, INFO_DWELL_MS);
         }
+        auto ring_of = [&](int pid) {
+          for (int i = 0; i < ring_n; i++)
+            if (ring[i] == pid) return i;
+          return -1;
+        };
         id(pages).update(now);
+        // Idle screens (after "Idle screen delay" without touch): "Clock" jumps to the clock page,
+        // "Carousel" slides through the pages by itself every "Auto page time" seconds. A touch ends both.
+        {
+          const int mode = id(idle_screen).active_index().value_or(0);
+          const bool idle = mode >= 2 && summary_due(now, id(night_activity_ms), uint32_t(id(idle_screen_delay).state * 1000.0f));
+          static bool was_idle = false;
+          static uint32_t t_adv = 0;
+          if (idle && !id(pages).animating()) {
+            if (mode == 2) {
+              const int c = ring_of(PID_CLOCK);
+              if (c >= 0 && !was_idle) id(pages).jump(c, now);
+            } else if (mode == 3 && now - t_adv >= uint32_t(id(auto_page_time).state * 1000.0f)) {
+              t_adv = now;
+              id(pages).advance(now);
+              if (ring[id(pages).target_page()] == PID_INFO && ring_n > 2) id(pages).advance(now);
+            }
+          }
+          was_idle = idle;
+        }
         if (id(idle_screen).active_index().value_or(0) == 1 &&
             summary_due(now, id(night_activity_ms), uint32_t(id(idle_screen_delay).state * 1000.0f))) {
           // Notifications and the boot screen have already taken priority above.
@@ -1234,23 +1464,26 @@ display:
                        [&it](int x, int y) { it.draw_pixel_at(x, y, display::COLOR_ON); }, fahrenheit);
           return;
         }
-        const int shown = id(pages).page();  // flips halfway through a slide: LED and indicator
+        const int shown_ring = id(pages).page();  // flips halfway through a slide: LED and indicator
+        const int shown = ring[shown_ring];
         // Clock page (stock only shows time in its screensaver): HH:MM from the wall clock, 24 h or
         // 12 h + AM/PM, dashes until the clock is set.
         const auto wall = id(wall_clock).now();
         const ClockText clock_now = clock_text(wall.is_valid(), wall.hour, wall.minute,
                                                id(clock_format).active_index().value_or(0) == 1);
         // LED off on the info page and while PM is unavailable; the clock page shows the CO2 level.
-        id(led_shown) = shown == CLOCK ? cgdn1_led::SENSOR_CO2
-                        : shown == INFO || (shown < 3 && !id(pm_power).ready()) ? cgdn1_led::SENSOR_NONE : pg[shown].led;
+        id(led_shown) = shown == PID_CLOCK ? cgdn1_led::SENSOR_CO2
+                        : shown == PID_INFO || (shown < 3 && !id(pm_power).ready()) ? cgdn1_led::SENSOR_NONE : pg[shown].led;
         // Bounce range from the ink of the page the slide is heading to, from its first frame on
         // (page() would swap ranges halfway, mid-screen). A narrower arriving range pulls the
         // offset in <= 3 px per frame while sliding (no sideways jump); settled, it clamps at once.
         // On the info page (which does not drift) the offset keeps bouncing in the range of the
         // page after it, so that one slides in without a jump.
-        const int tgt = id(pages).target_page() == INFO ? (INFO + 1) % COUNT : id(pages).target_page();
-        const cgdn1_display::Rect tgt_ink = tgt == CLOCK ? clock_ink(clock_now)
-                                          : page_ink(make_page(pg[tgt].kind, pg[tgt].value, now, fahrenheit));
+        int tgt = ring[id(pages).target_page()];
+        if (tgt == PID_INFO && ring_n > 1) tgt = ring[0];  // the page after the info page
+        const cgdn1_display::Rect tgt_ink = tgt == PID_CLOCK ? clock_ink(clock_now)
+                                            : tgt == PID_INFO ? cgdn1_display::Rect{}
+                                            : page_ink(make_page(pg[tgt].kind, pg[tgt].value, now, fahrenheit));
         const BounceRange b = bounce_range(tgt_ink, W, H);
         // "Pixel drift": how often the page moves 1 px (burn-in protection). Off = it stays put.
         static const uint32_t DRIFT_MS[] = {0, 60000, 10000, 125};
@@ -1259,20 +1492,21 @@ display:
         pos.step_range(now, b.min_x, b.max_x, b.min_y, b.max_y, drift_ms,
                        id(pages).animating() ? BOUNCE_SLIDE_PULL : 0);
         auto plot = [&it](int x, int y) { it.draw_pixel_at(x, y, display::COLOR_ON); };
-        for (int k = 0; k < COUNT; k++) {
+        for (int k = 0; k < ring_n; k++) {
           const int px = id(pages).page_x(k);
+          const int pid = ring[k];
           if (px <= -W || px >= W) continue;  // only the shown page and the one sliding in/out
-          if (k < 3 && !id(pm_power).ready()) {
+          if (pid < 3 && !id(pm_power).ready()) {
             it.print(px + W / 2, 60, id(f_small), TextAlign::CENTER,
                      id(pm_power).enabled() ? "PM warming up" : "PM off");
             continue;
           }
-          if (k == CLOCK) {
+          if (pid == PID_CLOCK) {
             draw_clock(clock_now, pos.x + px, pos.y, plot);
             continue;
           }
-          if (k != INFO) {
-            draw_page(make_page(pg[k].kind, pg[k].value, now, fahrenheit), pos.x + px, pos.y, plot);
+          if (pid != PID_INFO) {
+            draw_page(make_page(pg[pid].kind, pg[pid].value, now, fahrenheit), pos.x + px, pos.y, plot);
             continue;
           }
           // ---- info page: 7 rows of f_info (15 px pitch below the indicator), left text cut
@@ -1342,7 +1576,7 @@ display:
         // at y 13), 1 px per minute whatever the page "Pixel drift" is (Off pins them too), so no
         // pixel stays lit. Not on the info page (its text rows start at y 18) and not while it is the
         // page sliding in.
-        if (shown != INFO && id(pages).target_page() != INFO) {
+        if (shown != PID_INFO && ring[id(pages).target_page()] != PID_INFO) {
           static Bouncer icon_pos;
           icon_pos.step_range(now, 0, 3, 0, 1, drift_ms == 0 ? 0 : 60000);
           auto *wf2 = wifi::global_wifi_component;
@@ -1354,7 +1588,7 @@ display:
           if (mains)  // bolt left of the battery: USB / mains present (stock shows one too)
             draw_bolt(W - 3 - STATUS_W - icon_pos.x - 8, 3 + icon_pos.y, plot);
         }
-        if (id(pages).indicator_visible(now)) draw_page_dots(shown, COUNT, plot);
+        if (id(pages).indicator_visible(now)) draw_page_dots(shown_ring, ring_n, plot);
         return;
       }
 
@@ -1390,7 +1624,7 @@ select:
     name: "Idle screen"
     icon: mdi:monitor-dashboard
     entity_category: config
-    options: ["Selected sensor", "CO2 + temperature"]
+    options: ["Selected sensor", "CO2 + temperature", "Clock", "Carousel"]
     initial_option: "Selected sensor"
     optimistic: true
     restore_value: true
@@ -1595,3 +1829,138 @@ switch:
       - lambda: id(oled).turn_on();
     turn_off_action:
       - lambda: id(oled).turn_off();
+
+  # --- Page visibility: which pages are in the ring (the info page is always there). A change rebuilds
+  # the ring, starting at PM2.5 (or the first shown page).
+  - platform: template
+    id: page_pm1
+    name: "Show PM1.0 page"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    id: page_pm25
+    name: "Show PM2.5 page"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    id: page_pm10
+    name: "Show PM10 page"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    id: page_co2
+    name: "Show CO2 page"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    id: page_temp
+    name: "Show temperature page"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    id: page_humi
+    name: "Show humidity page"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    id: page_clock
+    name: "Show clock page"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+# --- LED thresholds (stock *_led_th): where the status LED changes colour, ascending, comma separated.
+# CO2 ppm (3 values: green / orange / red / deep red), temperature degC (3: blue / green / yellow /
+# orange), humidity %RH (3: orange / yellow / green / blue), PM2.5 and PM10 ug/m3 (5: green, yellow,
+# orange, red, deep red, purple). PM empty = the "PM standard" table. A value that is not that many
+# ascending numbers is ignored (the previous one stays).
+text:
+  - platform: template
+    id: led_th_co2
+    name: "CO2 LED thresholds"
+    entity_category: config
+    mode: text
+    max_length: 40
+    initial_value: "1000, 2000, 3000"
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: |-
+          auto &c = id(led_custom);
+          if (cgdn1_led::parse_list(x.c_str(), c.co2_th, 3)) c.co2 = true;
+          else ESP_LOGW("led", "CO2 LED thresholds '%s' ignored: need 3 ascending numbers", x.c_str());
+  - platform: template
+    id: led_th_temp
+    name: "Temperature LED thresholds"
+    entity_category: config
+    mode: text
+    max_length: 40
+    initial_value: "23.0, 26.5, 28.0"
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: |-
+          auto &c = id(led_custom);
+          if (cgdn1_led::parse_list(x.c_str(), c.temp_th, 3)) c.temp = true;
+          else ESP_LOGW("led", "Temperature LED thresholds '%s' ignored: need 3 ascending numbers", x.c_str());
+  - platform: template
+    id: led_th_humi
+    name: "Humidity LED thresholds"
+    entity_category: config
+    mode: text
+    max_length: 40
+    initial_value: "20, 40, 60"
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: |-
+          auto &c = id(led_custom);
+          if (cgdn1_led::parse_list(x.c_str(), c.humi_th, 3)) c.humi = true;
+          else ESP_LOGW("led", "Humidity LED thresholds '%s' ignored: need 3 ascending numbers", x.c_str());
+  - platform: template
+    id: led_th_pm25
+    name: "PM2.5 LED thresholds"
+    entity_category: config
+    mode: text
+    max_length: 60
+    initial_value: ""
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: |-
+          auto &c = id(led_custom);
+          c.pm25 = cgdn1_led::parse_list(x.c_str(), c.pm25_th, 5);
+          if (!c.pm25 && !x.empty()) ESP_LOGW("led", "PM2.5 LED thresholds '%s' ignored: need 5 ascending numbers", x.c_str());
+  - platform: template
+    id: led_th_pm10
+    name: "PM10 LED thresholds"
+    entity_category: config
+    mode: text
+    max_length: 60
+    initial_value: ""
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: |-
+          auto &c = id(led_custom);
+          c.pm10 = cgdn1_led::parse_list(x.c_str(), c.pm10_th, 5);
+          if (!c.pm10 && !x.empty()) ESP_LOGW("led", "PM10 LED thresholds '%s' ignored: need 5 ascending numbers", x.c_str());
+
+button:
+  # Forced CO2 calibration: sets the SCD40 to "CO2 calibration reference" ppm. Fresh outdoor air for
+  # 3+ minutes first; a wrong reference makes every later reading wrong (undo: SCD40 factory reset
+  # or a new calibration against a known value).
+  - platform: template
+    id: co2_force_cal
+    name: "Calibrate CO2 (forced)"
+    entity_category: config
+    on_press:
+      - scd4x.perform_forced_calibration:
+          id: scd40
+          value: !lambda 'return (uint16_t) id(co2_reference).state;'

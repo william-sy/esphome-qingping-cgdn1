@@ -114,3 +114,43 @@ def test_fahrenheit_temperature_page(tmp_path):
   assert(!a.empty() && !b.empty());
   for (auto &px : a) assert(px.first >= 0 && px.first < 160 && px.second >= 0 && px.second < 128);
 ''')
+
+
+def test_charge_screen_fits_and_follows_percent(tmp_path):
+    _run(tmp_path, r'''
+  auto lit = [](float p, bool chg, uint32_t t) {
+    int n = 0, bad = 0;
+    draw_charge_screen(p, chg, t, [&](int x, int y) { n++; if (x < 0 || x >= 160 || y < 0 || y >= 128) bad++; });
+    assert(bad == 0);
+    return n;
+  };
+  assert(lit(0, false, 0) < lit(50, false, 0) && lit(50, false, 0) < lit(100, false, 0));
+  assert(lit(100, false, 0) > 0 && lit(NAN, false, 0) > 0);
+  // charging animates: the fill differs between seconds, and always stays at or above the real percent
+  assert(lit(40, true, 0) == lit(40, false, 0));
+  assert(lit(40, true, 4000) > lit(40, true, 0));
+''')
+
+
+def test_slider_advance_and_jump(tmp_path):
+    cc = shutil.which("c++")
+    assert cc
+    src = tmp_path / "s.cpp"
+    src.write_text(r'''
+#include "display_math.h"
+#include <cassert>
+using namespace esphome::cgdn1_display;
+int main() {
+  PageSlider p; p.begin(5, 0, 1);
+  p.advance(1000); assert(p.animating() && p.target_page() == 2 && !p.indicator_visible(1000));  // no dots
+  p.update(1000 + 20 * 40); assert(!p.animating() && p.page() == 2);
+  p.jump(4, 5000); assert(!p.animating() && p.page() == 4 && p.target_page() == 4 && p.offset() == 4 * 160);
+  p.jump(-1, 6000); assert(p.page() == 4);   // wraps
+  p.advance(7000); p.update(7000 + 20 * 40); assert(p.page() == 0);   // ring wraps
+  PageSlider one; one.begin(1, 0, 0); one.advance(10); one.jump(3, 20); assert(!one.animating() && one.page() == 0);
+  return 0;
+}
+''')
+    exe = tmp_path / "s"
+    subprocess.run([cc, "-std=c++17", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'components/cgdn1_display'}", str(src), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
