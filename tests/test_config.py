@@ -66,6 +66,14 @@ def test_default_build():
     assert "esp_ble_gap_config_adv_data_raw" not in lambdas(cfg, "interval")
 
 
+def test_web_page_cannot_flash_firmware_and_uses_digest_auth():
+    cfg = merged("web", "true")
+    ws = cfg["web_server"]
+    assert ws["ota"] in (False, "false")
+    assert ws["auth"]["type"] == "digest"
+    assert "web_server" not in merged(*DEFAULT)
+
+
 def test_bluetooth_proxy_stays_passive():
     # Active connections asserted the BT controller blob after ~2 h (cgdn1.yaml comment).
     for subs in (DEFAULT, ALL_ON):
