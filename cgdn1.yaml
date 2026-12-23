@@ -23,6 +23,10 @@ substitutions:
   timezone: "UTC"
   # "true" to serve the inactive OTA slot (stock firmware) once over TCP, see packages/dump_true.yaml
   dump: "false"
+  # SCD40 automatic self-calibration (stock "co2_asc"). The ESPHome scd4x component applies it
+  # once at boot, so this is a build option, not a runtime switch. Use "false" only for a unit that
+  # never sees fresh outdoor air (ASC assumes the lowest reading of a week is ~420 ppm).
+  co2_asc: "true"
   ha_display: "false"
   ha_display_entity: sensor.cgdn1_display_feed
 
@@ -230,6 +234,7 @@ sensor:
     i2c_id: bus_a
     address: 0x62
     update_interval: 60s
+    automatic_self_calibration: ${co2_asc}
     co2:
       id: co2
       name: "CO2"
@@ -1007,7 +1012,7 @@ display:
       // (tap/swipe toward the left end = next; no auto carousel), except the info page, which
       // slides on to PM1.0 by itself after 10 s; a touch during a slide chains one more page
       // (tap/swipe only, no finger-follow drag). The 7-dot indicator shows for 3 s after a touch,
-      // never permanently. No wifi/battery overlay: fixed pixels would burn in. The whole sensor
+      // never permanently. The wifi / battery icons (top corners) drift on their own track. The whole sensor
       // page drifts (1 px per 125 ms diagonal, pong bounce) with the ink >= 3 px from the edges
       // and >= 17 px from the top (clear of the indicator); the neighbour sliding in rides the
       // same offset: the burn-in fix. The info page is plain text that stays put (it never stays
@@ -1016,6 +1021,8 @@ display:
       const int W = it.get_width(), H = it.get_height();
       const uint32_t now = millis();
       const bool net = network::is_connected();
+      const bool fahrenheit = id(temp_unit).active_index().value_or(0) == 1;
+      const float temp_shown = fahrenheit ? id(temp_comp).state * 1.8f + 32.0f : id(temp_comp).state;
       char buf[48];
       auto ip4 = [&buf]() -> const char * {
         for (auto &ip : network::get_ip_addresses())
@@ -1113,10 +1120,10 @@ display:
             {PageKind::PM25, id(pm25).state, cgdn1_led::SENSOR_PM25},
             {PageKind::PM10, id(pm10).state, cgdn1_led::SENSOR_PM10},
             {PageKind::CO2, id(co2).state, cgdn1_led::SENSOR_CO2},
-            {PageKind::TEMP, id(temp_comp).state, cgdn1_led::SENSOR_TEMP},
+            {PageKind::TEMP, temp_shown, cgdn1_led::SENSOR_TEMP},
             {PageKind::HUMI, id(rh_comp).state, cgdn1_led::SENSOR_HUMI},
         };
-        static constexpr int INFO = 6, COUNT = 7, FIRST = 1, STEP_MS = 125;  // FIRST = PM2.5
+        static constexpr int CLOCK = 6, INFO = 7, COUNT = 8, FIRST = 1, STEP_MS = 125;  // FIRST = PM2.5
         static constexpr uint32_t INFO_DWELL_MS = 10000;
         static bool started = false;
         if (!started) {
@@ -1133,19 +1140,26 @@ display:
           const auto clock = id(wall_clock).now();
           const auto values = id(display_sources).choose(now, clock.is_valid() ? clock.timestamp : 0,
                                                          id(co2).state, id(temp_comp).state);
-          draw_summary(values.co2, values.temperature,
-                       [&it](int x, int y) { it.draw_pixel_at(x, y, display::COLOR_ON); });
+          draw_summary(values.co2, fahrenheit ? values.temperature * 1.8f + 32.0f : values.temperature,
+                       [&it](int x, int y) { it.draw_pixel_at(x, y, display::COLOR_ON); }, fahrenheit);
           return;
         }
         const int shown = id(pages).page();  // flips halfway through a slide: LED and indicator
-        id(led_shown) = shown == INFO || (shown < 3 && !id(pm_power).ready()) ? cgdn1_led::SENSOR_NONE : pg[shown].led;  // LED off on info
+        // Clock page (stock only shows time in its screensaver): HH:MM from the wall clock, 24 h or
+        // 12 h + AM/PM, dashes until the clock is set.
+        const auto wall = id(wall_clock).now();
+        const ClockText clock_now = clock_text(wall.is_valid(), wall.hour, wall.minute,
+                                               id(clock_format).active_index().value_or(0) == 1);
+        id(led_shown) = shown == INFO || shown == CLOCK || (shown < 3 && !id(pm_power).ready()) ? cgdn1_led::SENSOR_NONE : pg[shown].led;  // LED off on info / clock
         // Bounce range from the ink of the page the slide is heading to, from its first frame on
         // (page() would swap ranges halfway, mid-screen). A narrower arriving range pulls the
         // offset in <= 3 px per frame while sliding (no sideways jump); settled, it clamps at once.
         // On the info page (which does not drift) the offset keeps bouncing in the range of the
         // page after it, so that one slides in without a jump.
         const int tgt = id(pages).target_page() == INFO ? (INFO + 1) % COUNT : id(pages).target_page();
-        const BounceRange b = bounce_range(page_ink(make_page(pg[tgt].kind, pg[tgt].value, now)), W, H);
+        const cgdn1_display::Rect tgt_ink = tgt == CLOCK ? clock_ink(clock_now)
+                                          : page_ink(make_page(pg[tgt].kind, pg[tgt].value, now, fahrenheit));
+        const BounceRange b = bounce_range(tgt_ink, W, H);
         static Bouncer pos;
         pos.step_range(now, b.min_x, b.max_x, b.min_y, b.max_y, STEP_MS,
                        id(pages).animating() ? BOUNCE_SLIDE_PULL : 0);
@@ -1158,8 +1172,12 @@ display:
                      id(pm_power).enabled() ? "PM warming up" : "PM off");
             continue;
           }
+          if (k == CLOCK) {
+            draw_clock(clock_now, pos.x + px, pos.y, plot);
+            continue;
+          }
           if (k != INFO) {
-            draw_page(make_page(pg[k].kind, pg[k].value, now), pos.x + px, pos.y, plot);
+            draw_page(make_page(pg[k].kind, pg[k].value, now, fahrenheit), pos.x + px, pos.y, plot);
             continue;
           }
           // ---- info page: 7 rows of f_info (15 px pitch below the indicator), left text cut
@@ -1224,6 +1242,19 @@ display:
           line(id(ble).is_active() ? "Bluetooth on" : "Bluetooth off", r);
           #endif
         }
+        // WiFi (top left) and battery (top right), stock positions. Unlike the old no-overlay rule,
+        // these drift on their own small track (0..6 px across, 0..1 px down: the page ink starts at
+        // y >= 17 and the icons end at y 16) so no pixel stays lit. Not on the info page (its text
+        // rows start at y 18) and not while it is the page sliding in.
+        if (shown != INFO && id(pages).target_page() != INFO) {
+          static Bouncer icon_pos;
+          icon_pos.step_range(now, 0, 6, 0, 1, STEP_MS);
+          auto *wf2 = wifi::global_wifi_component;
+          draw_wifi(net, net ? (int) wf2->wifi_rssi() : 0, 3 + icon_pos.x, 1 + icon_pos.y, plot);
+          const float batt = id(battery_level).state;
+          draw_battery(id(usb_power).state ? battery_charging_percent(batt, now) : batt,
+                       W - 3 - STATUS_W - icon_pos.x, 1 + icon_pos.y, plot);
+        }
         if (id(pages).indicator_visible(now)) draw_page_dots(shown, COUNT, plot);
         return;
       }
@@ -1262,6 +1293,29 @@ select:
     entity_category: config
     options: ["Selected sensor", "CO2 + temperature"]
     initial_option: "Selected sensor"
+    optimistic: true
+    restore_value: true
+
+  # Stock "temperature_unit". Display only (pages and idle layout): the entities exported to
+  # Home Assistant stay in Celsius, HA converts with its own unit system.
+  - platform: template
+    id: temp_unit
+    name: "Temperature unit"
+    icon: mdi:thermometer
+    entity_category: config
+    options: ["Celsius", "Fahrenheit"]
+    initial_option: "Celsius"
+    optimistic: true
+    restore_value: true
+
+  # Stock "is_12_hour_mode" for the clock page.
+  - platform: template
+    id: clock_format
+    name: "Clock format"
+    icon: mdi:clock-outline
+    entity_category: config
+    options: ["24 hour", "12 hour"]
+    initial_option: "24 hour"
     optimistic: true
     restore_value: true
 

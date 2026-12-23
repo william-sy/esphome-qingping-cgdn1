@@ -65,6 +65,20 @@ installed through stock OTA and tested with real partial/unavailable HA feeds
 and PM OFF → ON → OFF while CO2/SHT4x continued measuring. This does not establish
 support for every board revision; audible fan behaviour requires physical checking.
 
+## Status icons, clock, unit and CO2 calibration
+
+- **WiFi (top left) and battery (top right)** show on the sensor and clock pages, as on stock.
+  The WiFi frames are the stock bitmaps (bars follow the signal, a crossed-out frame when not
+  connected). The stock battery bitmap could not be recovered from the stock image, so the battery
+  is drawn: an outline with a fill that follows the percent, filling up in steps while charging.
+  They drift on their own small track (0-6 px sideways, 0-1 px down) so no pixel stays lit.
+- **Clock page**: HH:MM from the wall clock, between humidity and the info page. **Clock format**
+  switches 24 h / 12 h (with AM/PM). Dashes until the clock is set.
+- **Temperature unit** (Celsius / Fahrenheit) changes the temperature page and the idle layout. The
+  entities exported to Home Assistant stay in Celsius; HA converts them with its own unit system.
+- **CO2 automatic self-calibration** (stock `co2_asc`) is a build option, `-s co2_asc false`
+  (default `true`). ESPHome applies it once at boot, so it is not a runtime switch.
+
 ## Features
 
 | Area        | What you get                                                                 |
@@ -73,7 +87,7 @@ support for every board revision; audible fan behaviour requires physical checki
 | T/RH        | Stock self-heating compensation (`cgdn1_tcomp`) with a measured display + Bluetooth heat model, tunable from HA ("Heat model" Stock/Measured), plus offsets |
 | Bluetooth   | Passive Bluetooth proxy for Home Assistant (advertisements only), switchable; optional BTHome broadcasts (see below) |
 | Battery     | Voltage, stock percent table, charge current, charging state                 |
-| Display     | Stock pages and digits plus a PM1.0 page, push slide on touch, burn-in drift, brightness, night mode; an info page (version, MAC, WiFi/IP, fallback AP, Bluetooth, uptime) that moves on after 10 s |
+| Display     | Stock pages and digits plus a PM1.0 page, push slide on touch, burn-in drift, brightness, night mode; WiFi (top left, the stock icons) and battery (top right) indicators; a clock page (24 h or 12 h, "Clock format"); "Temperature unit" Celsius/Fahrenheit; an info page (version, MAC, WiFi/IP, fallback AP, Bluetooth, uptime) that moves on after 10 s |
 | Touch       | Taps/swipes/long touch from the ATtiny814 slider, as HA events               |
 | Messages    | Optional: notifications and questions over MQTT, answered by a tap or swipe (see below) |
 | LED         | Stock level colours for the reading on screen (PM standard selectable)       |

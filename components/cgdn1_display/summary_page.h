@@ -28,10 +28,11 @@ inline const uint8_t *summary_glyph(char ch) {
   static constexpr uint8_t dot[] = {0,0,0x03,0,0};
   static constexpr uint8_t dash[] = {0x08,0x08,0x08,0x08,0x08};
   static constexpr uint8_t degree[] = {0x20,0x50,0x50,0x20,0};
+  static constexpr uint8_t f[] = {0x7f,0x48,0x48,0x48,0x40};
   static constexpr uint8_t blank[] = {0,0,0,0,0};
   if (ch >= '0' && ch <= '9') return digits[ch - '0'];
   switch (ch) {
-    case 'C': return c; case 'O': return o; case 'p': return p; case 'm': return m;
+    case 'C': return c; case 'F': return f; case 'O': return o; case 'p': return p; case 'm': return m;
     case '.': return dot; case '-': return dash; case '*': return degree;
     default: return blank;
   }
@@ -51,12 +52,13 @@ template<typename Plot> void summary_text(const char *text, int cx, int y, int s
 inline bool summary_due(uint32_t now, uint32_t last_activity, uint32_t delay_ms) {
   return uint32_t(now - last_activity) >= delay_ms;  // wrap-safe millis interval
 }
-template<typename Plot> void draw_summary(float co2, float temperature, Plot plot) {
+template<typename Plot> void draw_summary(float co2, float temperature, Plot plot, bool fahrenheit = false) {
   char c[12], t[16];
   if (std::isfinite(co2)) snprintf(c, sizeof(c), "%d", int(std::lround(std::clamp(co2, 0.0f, 9999.0f))));
   else snprintf(c, sizeof(c), "--");
-  if (std::isfinite(temperature)) snprintf(t, sizeof(t), "%.1f *C", double(std::clamp(temperature, -40.0f, 125.0f)));
-  else snprintf(t, sizeof(t), "--.- *C");
+  if (std::isfinite(temperature)) snprintf(t, sizeof(t), fahrenheit ? "%.1f *F" : "%.1f *C",
+                                           double(std::clamp(temperature, -40.0f, fahrenheit ? 257.0f : 125.0f)));
+  else snprintf(t, sizeof(t), fahrenheit ? "--.- *F" : "--.- *C");
   summary_text("CO2", 80, 8, 1, plot);
   summary_text(c, 80, 24, strlen(c) < 4 ? 5 : 4, plot);
   summary_text("ppm", 80, 65, 1, plot);

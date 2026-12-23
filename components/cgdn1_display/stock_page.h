@@ -22,6 +22,7 @@ struct StockPage {
   PageState state;
   int value;
   uint8_t loader_frame;
+  bool fahrenheit{false};  // TEMP only: `value` is tenths of a degree F, drawn with a degree-F mark
 };
 
 /// A centred HUGE number: digit glyphs only (all drawn at y 39), x relative to the page origin.
@@ -127,7 +128,7 @@ inline HugeNumber huge_number(int value, bool tenths) {
 /// Stock clamp + truncation of a reading: PM2.5 / PM10 0..999, CO2 0..9999, humidity
 /// trunc 0..99, temperature trunc(T * 10) 0..500 (no minus sign anywhere; the multiply is in float
 /// like the stock code, so 23.4f -> 233 is faithful).
-inline int stock_value(PageKind kind, float v) {
+inline int stock_value(PageKind kind, float v, bool fahrenheit = false) {
   if (std::isnan(v))
     return 0;
   const float scaled = kind == PageKind::TEMP ? v * 10.0f : v;
@@ -143,7 +144,7 @@ inline int stock_value(PageKind kind, float v) {
       max = 9999;
       break;
     case PageKind::TEMP:
-      max = 500;
+      max = fahrenheit ? 1220 : 500;  // 50.0 C = 122.0 F
       break;
     default:
       max = 99;
@@ -155,13 +156,14 @@ inline int stock_value(PageKind kind, float v) {
 /// Page state for a reading: a number shows its value; NaN shows the loader for the first
 /// LOADING_MAX_MS since boot (status 1) and "E2" after that. One global loader clock (stock keeps
 /// one per sensor, irrelevant here).
-inline StockPage make_page(PageKind kind, float v, uint32_t uptime_ms) {
+inline StockPage make_page(PageKind kind, float v, uint32_t uptime_ms, bool fahrenheit = false) {
   StockPage p{kind, PageState::VALUE, 0, 0};
+  p.fahrenheit = fahrenheit && kind == PageKind::TEMP;
   if (std::isnan(v)) {
     p.state = uptime_ms < LOADING_MAX_MS ? PageState::LOADING : PageState::ERROR;
     p.loader_frame = (uint8_t) ((uptime_ms / LOADER_FRAME_MS) % 3);
   } else {
-    p.value = stock_value(kind, v);
+    p.value = stock_value(kind, v, p.fahrenheit);
   }
   return p;
 }
@@ -202,6 +204,23 @@ inline const StockIcon &page_label(PageKind kind, int *dx) {
   }
 }
 
+/// Degree ring (6x6) + "F" (10x14, a 5x7 glyph at 2x), top-left at (x, y): the stock firmware's
+/// unit mark for Fahrenheit is not known, so this is ours, drawn like the HUGE ink (outline-free).
+template<typename Plot> void draw_degree_f(int x, int y, Plot plot) {
+  static constexpr uint8_t ring[6] = {0x1E, 0x21, 0x21, 0x21, 0x21, 0x1E};  // 6 rows, MSB = left of 6
+  for (int r = 0; r < 6; r++)
+    for (int c = 0; c < 6; c++)
+      if (ring[r] & (0x20 >> c))
+        plot(x + c, y + r);
+  static constexpr uint8_t f[5] = {0x7F, 0x09, 0x09, 0x09, 0x01};  // 5 columns, bit 0 = top row
+  for (int c = 0; c < 5; c++)
+    for (int r = 0; r < 7; r++)
+      if (f[c] & (1 << r))
+        for (int dx = 0; dx < 2; dx++)
+          for (int dy = 0; dy < 2; dy++)
+            plot(x + 8 + c * 2 + dx, y + r * 2 + dy);
+}
+
 /// One page at origin (ox, oy). The label is common to every state; the middle is the HUGE
 /// number (+ "." for temperature, + "%" for humidity), the loader (FUN_400e4bd0) or "E2"
 /// (FUN_400e4b94).
@@ -220,6 +239,8 @@ template<typename Plot> void draw_page(const StockPage &p, int ox, int oy, Plot 
       draw_stock_icon(*h.parts[i].icon, ox + h.parts[i].x, oy + HUGE_Y, plot);
     if (temp)
       draw_stock_icon(ICON_HUGE_DOT, ox + h.pen - 2, oy + HUGE_DOT_Y, plot);
+    if (temp && p.fahrenheit)
+      draw_degree_f(ox + 80 + (h.width >> 1) + 3, oy + HUGE_Y + 2, plot);
     if (p.kind == PageKind::HUMI)
       draw_stock_icon(ICON_PERCENT, ox + 80 + (h.width >> 1), oy + PERCENT_Y, plot);
   }
