@@ -93,6 +93,29 @@ can change settings, so use it only on a network you trust; that mode also leave
 "Boot other firmware slot" buttons (their press URL would still work if only hidden) and does not stream the log. The page cannot upload firmware in
 either mode (`ota: false`). It costs about 50 KB of flash.
 
+## Heat, power and screen settings
+
+The sensors are what matters, the board heats itself, and the temperature model can only
+correct so much, so these reduce the heat (all are entities on the settings page / in HA unless
+noted):
+
+- **PM interval** (minutes, default 5; 0 = always on): the PM module (fan and laser, the biggest
+  heat source) is powered for a 30 s warm-up and one reading every N minutes and off in between. The
+  last values stay on screen. The temperature model is not calibrated for this, so check readings
+  against a reference thermometer after a couple of hours.
+- **PM sensor** switch: off entirely.
+- **Screen off after** (seconds, default 60; 0 = never): the panel goes dark, a touch or the back
+  button wakes it. The status LED stays on as the room indicator (CO2 level), so it shows both
+  that the unit is on and the air quality. Night mode and the Display switch still turn the LED off.
+- **Screen refresh** (125 ms .. 1 s, default 250 ms) and **Pixel drift** (see above).
+- **Auto power off (battery)** (minutes, default 0 = never): on battery only, after this many idle
+  minutes; the back button powers it on again.
+- Build options: `-s cpu_mhz 80|160|240` (default 160), `-s wifi_ps none|light|high` (WiFi modem
+  sleep; ESPHome may still force it off while the Bluetooth proxy is on), `-s co2_mode
+  periodic|low_power_periodic` (SCD40 reading every 5 s / every 30 s, about 1/5 of its heat),
+  `-s clock_page false` (no clock page), `-s web true|open` (settings page), `-s clock
+  sntp|homeassistant`.
+
 ## Features
 
 | Area        | What you get                                                                 |

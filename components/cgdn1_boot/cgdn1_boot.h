@@ -33,6 +33,8 @@ class Cgdn1Boot : public Component {
   // post-boot release seen) or the unit is on USB power. Non-blocking: the
   // sequence runs in loop().
   void power_off_long_press();
+  /// Power off from an idle timeout (battery only): same sequence as the long press, no button needed.
+  void power_off_idle();
   bool power_off_armed() const { return this->armed_; }
   // The power-off sequence has started (status LED goes dark, like stock FUN_400e9b10).
   bool powering_off() const { return this->power_state_ != PowerOff::IDLE; }

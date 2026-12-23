@@ -26,6 +26,19 @@ class Cgdn1Pm : public Component {
     enabled_ = enabled;
     if (setup_done_) apply_();
   }
+  /// Duty cycle: 0 = module on and polled continuously; otherwise one reading every `ms`: power on,
+  /// wait the warm-up, read once, power off. The last values stay published (and `ready()` true)
+  /// until 3 cycles pass without a new reading. Never shorter than twice the warm-up.
+  void set_cycle_ms(uint32_t ms) {
+    if (ms != 0 && ms < 2 * warmup_ms_)
+      ms = 2 * warmup_ms_;
+    if (cycle_ms_ == ms)
+      return;
+    cycle_ms_ = ms;
+    if (setup_done_)
+      apply_();
+  }
+  uint32_t cycle_ms() const { return cycle_ms_; }
   bool enabled() const { return enabled_; }
   bool ready() const { return ready_; }
   float get_setup_priority() const override { return setup_priority::DATA - 1.0f; }
@@ -50,19 +63,27 @@ class Cgdn1Pm : public Component {
   }
   void apply_() {
     cancel_timeout("pm_warmup");
+    cancel_timeout("pm_cycle");
+    cancel_timeout("pm_stale");
     reader_->stop_poller();
     ready_ = false;
     invalidate_();
-    enable_pin_->digital_write(enabled_);
-    ESP_LOGI("cgdn1_pm", "PM module power %s", enabled_ ? "ON (warming up)" : "OFF");
     if (!enabled_) {
+      enable_pin_->digital_write(false);
+      ESP_LOGI("cgdn1_pm", "PM module power OFF");
       reader_->status_clear_warning();  // deliberately powered off is not an I2C failure
       return;
     }
+    if (cycle_ms_ != 0) {
+      start_cycle_();
+      return;
+    }
+    enable_pin_->digital_write(true);
+    ESP_LOGI("cgdn1_pm", "PM module power ON (warming up)");
     // Each wake starts a new warmup. Turning off cancels it, so an old callback
     // cannot restart polling after a quick ON/OFF or ON/OFF/ON sequence.
     set_timeout("pm_warmup", warmup_ms_, [this]() {
-      if (!enabled_) return;
+      if (!enabled_ || cycle_ms_ != 0) return;
       if (reader_->is_failed()) {
         status_set_warning();
         ESP_LOGW("cgdn1_pm", "Reader failed its boot probe; keep readings unavailable");
@@ -75,10 +96,38 @@ class Cgdn1Pm : public Component {
       ESP_LOGI("cgdn1_pm", "PM warmup complete; polling resumed");
     });
   }
+  // One duty-cycle round: power on, warm up, one reading, power off, wait for the next round.
+  void start_cycle_() {
+    enable_pin_->digital_write(true);
+    ESP_LOGI("cgdn1_pm", "PM cycle: power ON (warming up)");
+    set_timeout("pm_warmup", warmup_ms_, [this]() {
+      if (!enabled_ || cycle_ms_ == 0) return;
+      if (reader_->is_failed()) {
+        status_set_warning();
+        ESP_LOGW("cgdn1_pm", "Reader failed its boot probe; keep readings unavailable");
+        enable_pin_->digital_write(false);
+        return;
+      }
+      reader_->update();
+      ready_ = true;
+      status_clear_warning();
+      enable_pin_->digital_write(false);
+      ESP_LOGI("cgdn1_pm", "PM cycle: read, power OFF for %u s", (unsigned) ((cycle_ms_ - warmup_ms_) / 1000));
+      cancel_timeout("pm_stale");
+      set_timeout("pm_stale", 3 * cycle_ms_, [this]() {
+        ready_ = false;
+        invalidate_();
+      });
+      set_timeout("pm_cycle", cycle_ms_ - warmup_ms_, [this]() {
+        if (enabled_ && cycle_ms_ != 0) start_cycle_();
+      });
+    });
+  }
   pmsa003i::PMSA003IComponent *reader_{nullptr};
   GPIOPin *enable_pin_{nullptr};
   sensor::Sensor *sensors_[3]{};
   uint32_t warmup_ms_{30000};
+  uint32_t cycle_ms_{0};
   bool enabled_{true}, ready_{false}, setup_done_{false};
 };
 }  // namespace esphome::cgdn1_pm

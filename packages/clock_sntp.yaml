@@ -75,11 +75,30 @@ select:
     optimistic: true
     restore_value: true
     set_action:
+      - script.execute:
+          id: apply_time_zone
+          zone: !lambda 'return x;'
+
+# A restored select / number only publishes its state at boot, its action does not run: apply the
+# restored zone once everything is set up.
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - script.execute:
+            id: apply_time_zone
+            zone: !lambda 'return id(time_zone).state;'
+
+script:
+  - id: apply_time_zone
+    parameters:
+      zone: string
+    then:
       - lambda: |-
           using namespace cgdn1_night;
           // The zone the build was compiled with, captured before the first change.
           static const time::ParsedTimezone build_tz = time::get_global_tz();
-          const Zone *z = x == "Build default" ? nullptr : find_zone(x.c_str());
+          const Zone *z = zone == "Build default" ? nullptr : find_zone(zone.c_str());
           if (z == nullptr) {
             time::set_global_tz(build_tz);
             return;

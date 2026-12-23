@@ -177,6 +177,20 @@ void Cgdn1Boot::power_off_long_press() {
   this->power_state_ = PowerOff::RAIL_OFF;
 }
 
+void Cgdn1Boot::power_off_idle() {
+  if (this->power_state_ != PowerOff::IDLE)
+    return;  // already in progress
+  if (on_usb_power()) {
+    ESP_LOGW(TAG, "on USB power: idle power-off ignored");
+    return;
+  }
+  ESP_LOGW(TAG, "power off requested (idle timeout on battery)");
+  this->flash_log_hold_(false);  // synchronous flush: the line is in flash now
+  gpio_set_level(GPIO_NUM_13, 0);
+  this->power_t_ = millis();
+  this->power_state_ = PowerOff::RAIL_OFF;
+}
+
 bool Cgdn1Boot::boot_other_slot() {
   const esp_partition_t *other = esp_ota_get_next_update_partition(nullptr);
   if (other == nullptr) {
