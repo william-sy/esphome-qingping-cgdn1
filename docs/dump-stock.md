@@ -68,9 +68,9 @@ shuts down until the next reboot. The file is the whole partition: the stock ima
 
 ## 4. Clean up
 
-- Optional hardening for a retry: after the log shows the stock project name, add
-  `expect_project: "<name>"` under `cgdn1_dump:` in `packages/dump_true.yaml` (exact match,
-  fail closed).
+- The dump only serves a slot whose app descriptor says exactly `miio_app` (the stock 4.8.5 name,
+  set as `expect_project` in `packages/dump_true.yaml`); anything else, such as an older ESPHome build
+  with your credentials, is refused.
 - Rebuild **without** `-s dump true` and push it the same way (step 2: Restart to stock, push),
   so the listener is gone.
 - The token travels in cleartext on your LAN. Use a throwaway one and don't reuse it.

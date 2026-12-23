@@ -97,6 +97,12 @@ def test_clock_from_home_assistant_when_asked():
     assert not any(s.get("name") == "Time zone" for s in cfg["select"])  # HA decides the zone
 
 
+def test_dump_build_only_serves_the_stock_slot():
+    cfg = merged("dump", "true")
+    assert cfg["cgdn1_dump"]["expect_project"] == "miio_app"
+    assert "cgdn1_dump" not in merged(*DEFAULT)
+
+
 def test_bluetooth_proxy_stays_passive():
     # Active connections asserted the BT controller blob after ~2 h (cgdn1.yaml comment).
     for subs in (DEFAULT, ALL_ON):

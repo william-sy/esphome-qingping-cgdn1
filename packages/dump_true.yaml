@@ -1,9 +1,9 @@
 # One-shot raw read of the inactive OTA slot (the stock firmware, until the first ESPHome OTA
 # overwrites it). Needs `dump_token` in secrets.yaml (16-64 chars). Read it with:
 #   (echo "<dump_token>"; sleep 60) | nc <device-ip> 8266 > stock_slot.bin   (~1.9 MB)
-# The listener closes after one complete dump. Refused if the slot holds a firmware with the
-# same project name as the running one (e.g. an older ESPHome build with the same credentials).
-# Rebuild without `-s dump true` afterwards.
-# Once the log shows the slot's project name, add `expect_project: "<name>"` below to allowlist it.
+# The listener closes after one complete dump. Only a slot whose app descriptor says exactly
+# `expect_project` is served (the stock 4.8.5 image reports "miio_app"): an older ESPHome build
+# there, with the same credentials, is refused. Rebuild without `-s dump true` afterwards.
 cgdn1_dump:
   token: !secret dump_token
+  expect_project: "miio_app"

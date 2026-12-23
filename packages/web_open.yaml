@@ -1,7 +1,8 @@
 # Settings page in a browser with NO login: http://<device-ip>/ (see web_true.yaml for the rest).
 # Anyone on the same network can read every value and change every setting (offset, brightness,
-# night mode, display and PM module on/off, ...). Websites opened by anyone on that network can
-# reach it too (DNS rebinding), so enable DNS rebind protection on the router. What the open page
+# night mode, display and PM module on/off, ...). So can any website opened in a browser on that
+# network (cross-site request forgery: ESPHome's web server cannot check the Origin, and router
+# DNS-rebind protection does not help against it). What the open page
 # is NOT allowed to do: flash firmware (`ota: false`), stream the device log (`log: false`), or
 # press Restart / "Boot other firmware slot" (those two buttons are not defined at all in this mode,
 # packages/controls_open.yaml, so they are also gone from Home Assistant: `internal` would only hide

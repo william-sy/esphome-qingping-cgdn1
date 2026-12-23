@@ -5,6 +5,9 @@
 # works on a LAN without internet. Costs ~50 KB of flash and some RAM. Plain HTTP with digest
 # login (the password itself is not sent), but the page and values are readable by anyone who can
 # sniff the network: use it only on a network you trust, with a password you use nowhere else.
+# Caveat: a browser that is logged in to the page can be made by a malicious website to send
+# requests to it (CSRF; no Origin check is available), including Restart, "Boot other firmware slot"
+# and "Calibrate CO2 (forced)": close the browser after use, or use `-s web false`.
 # `ota: false`: the page cannot upload firmware (that would be a second, web-only update path
 # next to the ESPHome OTA with its own `ota_password`).
 web_server:

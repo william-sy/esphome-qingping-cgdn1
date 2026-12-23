@@ -27,9 +27,9 @@ CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(Cgdn1Dump),
         cv.Optional(CONF_PORT, default=8266): cv.port,
-        # Exact project_name the slot must report (allowlist, fail closed). Unset: only the
-        # denylist applies; the log prints the slot's name, put it here to lock it in.
-        cv.Optional(CONF_EXPECT_PROJECT): cv.All(cv.string_strict, cv.Length(min=1, max=31)),
+        # Exact project_name the slot must report (allowlist, fail closed). The stock 4.8.5 image
+        # of the CGDN1 reports "miio_app".
+        cv.Required(CONF_EXPECT_PROJECT): cv.All(cv.string_strict, cv.Length(min=1, max=31)),
         cv.Required(CONF_TOKEN): cv.All(cv.string_strict, cv.Length(min=16, max=64), _real_token),
     }
 ).extend(cv.COMPONENT_SCHEMA)
@@ -41,5 +41,4 @@ async def to_code(config):
     await cg.register_component(var, config)
     cg.add(var.set_port(config[CONF_PORT]))
     cg.add(var.set_token(config[CONF_TOKEN]))
-    if CONF_EXPECT_PROJECT in config:
-        cg.add(var.set_expect_project(config[CONF_EXPECT_PROJECT]))
+    cg.add(var.set_expect_project(config[CONF_EXPECT_PROJECT]))

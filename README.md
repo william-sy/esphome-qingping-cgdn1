@@ -89,10 +89,14 @@ support for every board revision; audible fan behaviour requires physical checki
 `-s web true` adds a settings page at `http://<device-ip>/` (every setting entity: temperature
 offset and unit, clock format, pixel drift, brightness, night mode, ...). Login `admin` +
 `web_password` from `secrets.yaml` (digest auth). `-s web open` has no login at all: anyone on the
-network (and any website they open, via DNS rebinding, so turn on rebind protection in the router)
-can change settings, so use it only on a network you trust; that mode also leaves out the Restart and
-"Boot other firmware slot" buttons (their press URL would still work if only hidden) and does not stream the log. The page cannot upload firmware in
-either mode (`ota: false`). It costs about 50 KB of flash.
+network can change settings, and so can any website opened in a browser on that network (a page can
+make the browser send requests to the unit: cross-site request forgery; router DNS-rebind protection
+does not stop that, and ESPHome's web server has no switch for an Origin check). Use `open` only on a
+network and with browsers you trust. In `open` mode the Restart, "Boot other firmware slot" and
+"Calibrate CO2 (forced)" buttons are left out and the log stream is off. In `web: true` those buttons
+stay (they are also needed from Home Assistant), so a browser that is logged in to the page can be
+made to press them by a malicious site: log out (close the browser) after use. The page cannot upload
+firmware in either mode (`ota: false`). It costs about 50 KB of flash.
 
 ## Heat, power and screen settings
 
