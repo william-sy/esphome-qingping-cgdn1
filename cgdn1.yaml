@@ -40,6 +40,8 @@ packages:
   ha_display: !include packages/ha_display_${ha_display}.yaml
   dump: !include packages/dump_${dump}.yaml
   web: !include packages/web_${web}.yaml
+  # Restart and "Boot other firmware slot": absent in `web: open`, see packages/web_open.yaml.
+  controls: !include packages/controls_${web}.yaml
 
 esphome:
   name: ${name}
@@ -164,23 +166,6 @@ api:
 esp32_ble:
   id: ble
   enable_on_boot: true
-
-button:
-  - platform: restart
-    id: restart_button
-    name: "Restart"
-    # Hidden from the open (no login) web page, and with it from HA: see packages/web_open.yaml.
-    internal: ${'true' if web == 'open' else 'false'}
-  # Boots the firmware in the other OTA slot: stock right after the install, the previous
-  # ESPHome image after an ESPHome OTA update. Refused (logged, no reboot) if that slot does
-  # not hold a valid image.
-  - platform: template
-    id: boot_other_button
-    name: "Boot other firmware slot"
-    internal: ${'true' if web == 'open' else 'false'}
-    entity_category: config
-    on_press:
-      - lambda: id(boot).boot_other_slot();
 
 # Physical PM module supply. GPIO13 is also used by noxend/qingping-cgdn1's
 # pm_sensor.c; GPIO18 is not changed here. Verify the rail on other board revisions.

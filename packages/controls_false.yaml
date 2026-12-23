@@ -1,0 +1,16 @@
+# Restart and "Boot other firmware slot". Left out entirely when `web` is "open" (a no-login page
+# must not be able to press them: the web server serves a button's press URL even when the button is
+# marked internal).
+button:
+  - platform: restart
+    id: restart_button
+    name: "Restart"
+  # Boots the firmware in the other OTA slot: stock right after the install, the previous
+  # ESPHome image after an ESPHome OTA update. Refused (logged, no reboot) if that slot does
+  # not hold a valid image.
+  - platform: template
+    id: boot_other_button
+    name: "Boot other firmware slot"
+    entity_category: config
+    on_press:
+      - lambda: id(boot).boot_other_slot();

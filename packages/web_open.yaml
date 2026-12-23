@@ -3,8 +3,9 @@
 # night mode, display and PM module on/off, ...). Websites opened by anyone on that network can
 # reach it too (DNS rebinding), so enable DNS rebind protection on the router. What the open page
 # is NOT allowed to do: flash firmware (`ota: false`), stream the device log (`log: false`), or
-# press Restart / "Boot other firmware slot" (hidden: `internal: true` set in cgdn1.yaml when `web` is
-# "open", which also removes those two buttons from Home Assistant while this mode is on). Only for a network you trust.
+# press Restart / "Boot other firmware slot" (those two buttons are not defined at all in this mode,
+# packages/controls_open.yaml, so they are also gone from Home Assistant: `internal` would only hide
+# them from the page's list, the web server still accepts their press URL). Only for a trusted network.
 web_server:
   port: 80
   version: 3

@@ -80,11 +80,13 @@ def test_open_web_page_has_no_login_and_cannot_flash():
     assert ws["ota"] in (False, "false")
     assert ws["log"] in (False, "false")
     assert "auth" not in ws
-    hidden = {b["name"] for b in cfg["button"] if b.get("internal") in (True, "true")}
-    assert {"Restart", "Boot other firmware slot"} <= hidden
+    # The press URL of an `internal` button still works on the web server, so they are not defined at all.
+    names = {b.get("name") for b in cfg.get("button", [])}
+    assert "Restart" not in names and "Boot other firmware slot" not in names
     # ...and only in open mode
-    shown = merged("web", "true")["button"]
-    assert not any(b.get("internal") in (True, "true") for b in shown)
+    for subs in (DEFAULT, ("web", "true")):
+        names = {b.get("name") for b in merged(*subs)["button"]}
+        assert {"Restart", "Boot other firmware slot"} <= names
 
 
 def test_bluetooth_proxy_stays_passive():
