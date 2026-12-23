@@ -1,6 +1,7 @@
 # Clock from SNTP (the default; stock does the same): any NTP server, no Home Assistant needed.
-# `ntp_server` (substitution, default pool.ntp.org) is tried first, then two public pool servers:
-#   esphome -s ntp_server 192.168.10.1 compile cgdn1.yaml
+# The "NTP server" text entity (default: the `ntp_server` substitution, pool.ntp.org) is tried first,
+# then two public pool servers; change it at runtime, no rebuild needed (a LAN without internet needs
+# its own server). `-s ntp_server 192.168.10.1` only sets the first default.
 # Time zone: "Build default" is the `timezone` substitution (default UTC); the "Time zone" select
 # below changes it at runtime (kept across reboots), with the summer-time rules of each zone
 # (components/cgdn1_night/timezones.h, checked against the tz database in tests/test_timezones.py).
@@ -88,6 +89,29 @@ esphome:
         - script.execute:
             id: apply_time_zone
             zone: !lambda 'return id(time_zone).current_option().str();'
+    - priority: -90
+      then:
+        - lambda: |-
+            // A restored text only publishes its state at boot: apply the saved server.
+            if (cgdn1_night::set_ntp_server(id(ntp_server_text).state))
+              ESP_LOGI("clock", "NTP server: %s", id(ntp_server_text).state.c_str());
+
+text:
+  - platform: template
+    id: ntp_server_text
+    name: "NTP server"
+    icon: mdi:server-network
+    entity_category: config
+    mode: text
+    min_length: 1
+    max_length: 63
+    initial_value: "${ntp_server}"
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: |-
+          if (cgdn1_night::set_ntp_server(x)) ESP_LOGI("clock", "NTP server: %s", x.c_str());
+          else ESP_LOGW("clock", "NTP server '%s' ignored (1..63 characters)", x.c_str());
 
 script:
   - id: apply_time_zone

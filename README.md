@@ -74,8 +74,9 @@ support for every board revision; audible fan behaviour requires physical checki
   charging. They move 1 px a minute on their own small track so no pixel stays lit.
 - **Pixel drift** (Off / Slow 1 px per minute / Medium 1 px per 10 s / Fast 1 px per 125 ms) sets how
   the sensor pages move against burn-in. Default Slow. Off keeps everything still.
-- **Clock page**: HH:MM from the wall clock (SNTP by default: `-s ntp_server <host>` picks your NTP
-  server, the **Time zone** select picks the zone with its summer-time rules; `-s clock homeassistant`
+- **Clock page**: HH:MM from the wall clock (SNTP by default: the **NTP server** text entity
+  picks your NTP server at runtime (default `pool.ntp.org`, or `-s ntp_server <host>` at build time; a LAN
+  without internet needs its own), the **Time zone** select picks the zone with its summer-time rules; `-s clock homeassistant`
   takes time and zone from Home Assistant instead), between humidity and the info page. **Clock format**
   switches 24 h / 12 h (with AM/PM). Dashes until the clock is set.
 - **Temperature unit** (Celsius / Fahrenheit) changes the temperature page and the idle layout. The
