@@ -81,6 +81,14 @@ support for every board revision; audible fan behaviour requires physical checki
 - **CO2 automatic self-calibration** (stock `co2_asc`) is a build option, `-s co2_asc false`
   (default `true`). ESPHome applies it once at boot, so it is not a runtime switch.
 
+## Settings page without Home Assistant
+
+`-s web true` adds a settings page at `http://<device-ip>/` (every setting entity: temperature
+offset and unit, clock format, pixel drift, brightness, night mode, ...). Login `admin` +
+`web_password` from `secrets.yaml` (digest auth); `-s web open` has no login at all, so anyone on the
+network can change settings, so use it only on a network you fully trust. The page cannot upload
+firmware either way (`ota: false`). It costs about 50 KB of flash.
+
 ## Features
 
 | Area        | What you get                                                                 |

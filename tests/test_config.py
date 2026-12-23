@@ -74,6 +74,12 @@ def test_web_page_cannot_flash_firmware_and_uses_digest_auth():
     assert "web_server" not in merged(*DEFAULT)
 
 
+def test_open_web_page_has_no_login_and_cannot_flash():
+    ws = merged("web", "open")["web_server"]
+    assert ws["ota"] in (False, "false")
+    assert "auth" not in ws
+
+
 def test_bluetooth_proxy_stays_passive():
     # Active connections asserted the BT controller blob after ~2 h (cgdn1.yaml comment).
     for subs in (DEFAULT, ALL_ON):
