@@ -136,6 +136,17 @@ noted):
   10 s after each touch (stock "power off" on USB); a long press again returns. On battery it powers
   off as before.
 
+## More than one unit
+
+Each unit needs its own name, or Home Assistant sees two devices called `cgdn1`:
+`esphome -s name cgdn2 compile cgdn1.yaml`. The same `secrets.yaml` (WiFi, `api_key`, passwords) works
+for all of them; each unit's settings (time zone, NTP server, calibration, ...) are its own. To
+provision a new unit (BLE, then the MQTT push in [docs/install.md](docs/install.md)) you need its
+Wi-Fi MAC: scan the BLE advert (the unit in pairing mode advertises its Wi-Fi MAC reversed in the
+service data) or read it from your router. After the first ESPHome flash, update over WiFi with
+`esphome run` / OTA as usual. [docs/dump-stock.md](docs/dump-stock.md) shows how to read the stock
+firmware out of a unit before the first OTA overwrites it.
+
 ## Features
 
 | Area        | What you get                                                                 |
