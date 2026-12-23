@@ -23,6 +23,10 @@ substitutions:
   timezone: "UTC"
   # "true" to serve the inactive OTA slot (stock firmware) once over TCP, see packages/dump_true.yaml
   dump: "false"
+  # Clock source: "sntp" (default, any NTP server, "Time zone" select) or "homeassistant" (time and zone
+  # from HA over the API). packages/clock_*.yaml. ntp_server: the server tried first.
+  clock: "sntp"
+  ntp_server: "pool.ntp.org"
   # "true" for a settings page in a browser (http://<device-ip>/, login admin + web_password):
   # every setting entity of the device, no Home Assistant needed. packages/web_true.yaml
   web: "false"
@@ -40,6 +44,7 @@ packages:
   ha_display: !include packages/ha_display_${ha_display}.yaml
   dump: !include packages/dump_${dump}.yaml
   web: !include packages/web_${web}.yaml
+  clock: !include packages/clock_${clock}.yaml
   # Restart and "Boot other firmware slot": absent in `web: open`, see packages/web_open.yaml.
   controls: !include packages/controls_${web}.yaml
 
@@ -152,10 +157,10 @@ api:
   encryption:
     key: !secret api_key
 
-# Local wall clock for night mode (id `wall_clock`): from Home Assistant over the API (its time zone
-# too), or SNTP when portable (packages/portable_*.yaml; stock uses SNTP + its own time zone
-# setting). Until the first sync the clock is invalid and night mode does nothing, like stock
-# before its clock is set.
+# Local wall clock for night mode and the clock page (id `wall_clock`, packages/clock_*.yaml): SNTP
+# by default (stock uses SNTP + its own time zone setting: here the "Time zone" select), or Home
+# Assistant over the API with `-s clock homeassistant`. Until the first sync the clock is invalid
+# and night mode does nothing, like stock before its clock is set.
 
 # BLE stack (not in stock; stock's BLE is HomeKit/MiIO pairing only) for the Bluetooth proxy
 # (packages/portable_false.yaml; none when portable) and, optionally, passive BTHome v2

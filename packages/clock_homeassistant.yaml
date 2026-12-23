@@ -1,0 +1,5 @@
+# Clock and time zone from Home Assistant over the API (needs HA connected: no time without it).
+# `-s clock homeassistant`. The default is SNTP (clock_sntp.yaml), which needs no HA.
+time:
+  - platform: homeassistant
+    id: wall_clock

@@ -13,9 +13,9 @@
 #   offers a login page wherever the unit goes, but wrong WiFi credentials can still be fixed
 #   without opening the case. Up for 10 min; without a WiFi connection by then the unit
 #   restarts (which in trial mode means stock).
-# - Clock from SNTP (any network with internet) instead of Home Assistant. Time zone from the
-#   `timezone` substitution (default UTC, which also sets night mode's hours), e.g.
-#   `-s timezone America/Chicago`. Until the first sync night mode does nothing.
+# - Clock from SNTP (the default for every build now, packages/clock_sntp.yaml), no Home Assistant
+#   needed. Time zone: the "Time zone" select, or the `timezone` substitution as the build default
+#   (e.g. `-s timezone America/Chicago`). Until the first sync night mode does nothing.
 # - No Bluetooth proxy: with no HA to forward to, its scanning only costs radio time, battery
 #   and heat. The BLE stack stays (and the "Bluetooth" switch) for BTHome (`-s bthome true`).
 packages:
@@ -28,11 +28,6 @@ wifi:
     ap_timeout: 0s  # never by itself; net_now sets it when asked
 
 captive_portal:
-
-time:
-  - platform: sntp
-    id: wall_clock
-    timezone: ${timezone}
 
 globals:
   # millis() when a long touch opened the fallback AP (0 = not open).

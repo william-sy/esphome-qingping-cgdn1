@@ -1,0 +1,94 @@
+# Clock from SNTP (the default; stock does the same): any NTP server, no Home Assistant needed.
+# `ntp_server` (substitution, default pool.ntp.org) is tried first, then two public pool servers:
+#   esphome -s ntp_server 192.168.10.1 compile cgdn1.yaml
+# Time zone: "Build default" is the `timezone` substitution (default UTC); the "Time zone" select
+# below changes it at runtime (kept across reboots), with the summer-time rules of each zone
+# (components/cgdn1_night/timezones.h, checked against the tz database in tests/test_timezones.py).
+time:
+  - platform: sntp
+    id: wall_clock
+    timezone: ${timezone}
+    servers:
+      - ${ntp_server}
+      - 0.pool.ntp.org
+      - 1.pool.ntp.org
+
+select:
+  - platform: template
+    id: time_zone
+    name: "Time zone"
+    icon: mdi:map-clock
+    entity_category: config
+    options:
+      - "Build default"
+      - "UTC"
+      - "Europe/London"
+      - "Europe/Dublin"
+      - "Europe/Lisbon"
+      - "Europe/Amsterdam"
+      - "Europe/Berlin"
+      - "Europe/Brussels"
+      - "Europe/Copenhagen"
+      - "Europe/Madrid"
+      - "Europe/Oslo"
+      - "Europe/Paris"
+      - "Europe/Prague"
+      - "Europe/Rome"
+      - "Europe/Stockholm"
+      - "Europe/Vienna"
+      - "Europe/Warsaw"
+      - "Europe/Zurich"
+      - "Europe/Athens"
+      - "Europe/Helsinki"
+      - "Europe/Kyiv"
+      - "Europe/Istanbul"
+      - "Europe/Moscow"
+      - "America/New_York"
+      - "America/Toronto"
+      - "America/Chicago"
+      - "America/Denver"
+      - "America/Phoenix"
+      - "America/Los_Angeles"
+      - "America/Anchorage"
+      - "Pacific/Honolulu"
+      - "America/Sao_Paulo"
+      - "America/Argentina/Buenos_Aires"
+      - "America/Mexico_City"
+      - "Africa/Lagos"
+      - "Africa/Johannesburg"
+      - "Africa/Nairobi"
+      - "Asia/Dubai"
+      - "Asia/Kolkata"
+      - "Asia/Bangkok"
+      - "Asia/Singapore"
+      - "Asia/Shanghai"
+      - "Asia/Hong_Kong"
+      - "Asia/Tokyo"
+      - "Asia/Seoul"
+      - "Australia/Perth"
+      - "Australia/Brisbane"
+      - "Australia/Sydney"
+      - "Australia/Melbourne"
+      - "Australia/Adelaide"
+      - "Pacific/Auckland"
+    initial_option: "Build default"
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: |-
+          using namespace esphome::cgdn1_night;
+          // The zone the build was compiled with, captured before the first change.
+          static const time::ParsedTimezone build_tz = time::get_global_tz();
+          const Zone *z = x == "Build default" ? nullptr : find_zone(x.c_str());
+          if (z == nullptr) {
+            time::set_global_tz(build_tz);
+            return;
+          }
+          time::ParsedTimezone tz{};
+          tz.std_offset_seconds = z->std_off;
+          tz.dst_offset_seconds = z->dst ? z->dst_off : z->std_off;
+          if (z->dst) {
+            tz.dst_start = {z->start.secs, 0, time::DSTRuleType::MONTH_WEEK_DAY, z->start.month, z->start.week, z->start.dow};
+            tz.dst_end = {z->end.secs, 0, time::DSTRuleType::MONTH_WEEK_DAY, z->end.month, z->end.week, z->end.dow};
+          }
+          time::set_global_tz(tz);

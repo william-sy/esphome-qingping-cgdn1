@@ -60,7 +60,8 @@ def test_default_build():
     assert cfg["cgdn1_boot"]["trial_mode"] in (False, "false")
     assert "ap" in cfg["wifi"] and "captive_portal" in cfg
     assert cfg["api"]["reboot_timeout"] == "15min"
-    assert [t["platform"] for t in cfg["time"]] == ["homeassistant"]
+    assert [t["platform"] for t in cfg["time"]] == ["sntp"]
+    assert any(s.get("name") == "Time zone" for s in cfg["select"])
     assert cfg["wifi"]["ap"]["ap_timeout"] != "0s"
     assert "mqtt" not in cfg
     assert "esp_ble_gap_config_adv_data_raw" not in lambdas(cfg, "interval")
@@ -87,6 +88,12 @@ def test_open_web_page_has_no_login_and_cannot_flash():
     for subs in (DEFAULT, ("web", "true")):
         names = {b.get("name") for b in merged(*subs)["button"]}
         assert {"Restart", "Boot other firmware slot"} <= names
+
+
+def test_clock_from_home_assistant_when_asked():
+    cfg = merged("clock", "homeassistant")
+    assert [t["platform"] for t in cfg["time"]] == ["homeassistant"]
+    assert not any(s.get("name") == "Time zone" for s in cfg["select"])  # HA decides the zone
 
 
 def test_bluetooth_proxy_stays_passive():

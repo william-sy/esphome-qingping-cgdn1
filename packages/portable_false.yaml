@@ -1,5 +1,4 @@
-# portable "false" (the default): a fixed install next to Home Assistant. Clock and time zone
-# from HA over the API; fallback AP + captive portal; ESPHome's 15 min API reboot timeout (the
+# portable "false" (the default): a fixed install next to Home Assistant. Fallback AP + captive portal; ESPHome's 15 min API reboot timeout (the
 # WiFi one is inactive while an AP is configured; in trial mode the reboot returns to stock);
 # Bluetooth proxy for HA. See portable_true.yaml.
 wifi:
@@ -8,10 +7,6 @@ wifi:
     password: !secret ap_password
 
 captive_portal:
-
-time:
-  - platform: homeassistant
-    id: wall_clock
 
 script:
   # Long touch: nothing here beyond the HA event (portable_true.yaml: WiFi now + fallback AP).
