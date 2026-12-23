@@ -75,9 +75,16 @@ def test_web_page_cannot_flash_firmware_and_uses_digest_auth():
 
 
 def test_open_web_page_has_no_login_and_cannot_flash():
-    ws = merged("web", "open")["web_server"]
+    cfg = merged("web", "open")
+    ws = cfg["web_server"]
     assert ws["ota"] in (False, "false")
+    assert ws["log"] in (False, "false")
     assert "auth" not in ws
+    hidden = {b["name"] for b in cfg["button"] if b.get("internal") in (True, "true")}
+    assert {"Restart", "Boot other firmware slot"} <= hidden
+    # ...and only in open mode
+    shown = merged("web", "true")["button"]
+    assert not any(b.get("internal") in (True, "true") for b in shown)
 
 
 def test_bluetooth_proxy_stays_passive():

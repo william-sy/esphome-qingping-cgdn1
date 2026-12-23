@@ -85,9 +85,11 @@ support for every board revision; audible fan behaviour requires physical checki
 
 `-s web true` adds a settings page at `http://<device-ip>/` (every setting entity: temperature
 offset and unit, clock format, pixel drift, brightness, night mode, ...). Login `admin` +
-`web_password` from `secrets.yaml` (digest auth); `-s web open` has no login at all, so anyone on the
-network can change settings, so use it only on a network you fully trust. The page cannot upload
-firmware either way (`ota: false`). It costs about 50 KB of flash.
+`web_password` from `secrets.yaml` (digest auth). `-s web open` has no login at all: anyone on the
+network (and any website they open, via DNS rebinding, so turn on rebind protection in the router)
+can change settings, so use it only on a network you trust; that mode also hides the Restart and
+"Boot other firmware slot" buttons and does not stream the log. The page cannot upload firmware in
+either mode (`ota: false`). It costs about 50 KB of flash.
 
 ## Features
 

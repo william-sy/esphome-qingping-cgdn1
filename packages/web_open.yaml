@@ -1,9 +1,13 @@
 # Settings page in a browser with NO login: http://<device-ip>/ (see web_true.yaml for the rest).
-# Anyone on the same network can read every value and change every setting, press Restart and
-# "Boot other firmware slot", switch the display or the PM module off, and so on. It cannot flash
-# firmware (`ota: false`). Only for a network you fully trust.
+# Anyone on the same network can read every value and change every setting (offset, brightness,
+# night mode, display and PM module on/off, ...). Websites opened by anyone on that network can
+# reach it too (DNS rebinding), so enable DNS rebind protection on the router. What the open page
+# is NOT allowed to do: flash firmware (`ota: false`), stream the device log (`log: false`), or
+# press Restart / "Boot other firmware slot" (hidden: `internal: true` set in cgdn1.yaml when `web` is
+# "open", which also removes those two buttons from Home Assistant while this mode is on). Only for a network you trust.
 web_server:
   port: 80
   version: 3
   local: true
   ota: false
+  log: false

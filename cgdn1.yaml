@@ -167,12 +167,17 @@ esp32_ble:
 
 button:
   - platform: restart
+    id: restart_button
     name: "Restart"
+    # Hidden from the open (no login) web page, and with it from HA: see packages/web_open.yaml.
+    internal: ${'true' if web == 'open' else 'false'}
   # Boots the firmware in the other OTA slot: stock right after the install, the previous
   # ESPHome image after an ESPHome OTA update. Refused (logged, no reboot) if that slot does
   # not hold a valid image.
   - platform: template
+    id: boot_other_button
     name: "Boot other firmware slot"
+    internal: ${'true' if web == 'open' else 'false'}
     entity_category: config
     on_press:
       - lambda: id(boot).boot_other_slot();
