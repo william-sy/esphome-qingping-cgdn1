@@ -87,7 +87,7 @@ esphome:
       then:
         - script.execute:
             id: apply_time_zone
-            zone: !lambda 'return id(time_zone).state;'
+            zone: !lambda 'return id(time_zone).current_option().str();'
 
 script:
   - id: apply_time_zone
